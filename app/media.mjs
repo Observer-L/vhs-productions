@@ -133,8 +133,7 @@ const CLIP_LIST = JSON.parse(fs.readFileSync(path.join(ROOT, "engine/machina/cli
 export const MEDIA = [
   ...Object.entries(CLIPS).map(([clip, crf]) => ({ id: `reel/clips/${clip}.mp4`, kind: "video", files: [`reel/clips/${clip}.mp4`], sources: [`public/reel/clips/${clip}.mp4`], args: VIDEO(crf) })),
   { id: "textures/scratch.jpg", kind: "image", files: ["textures/scratch.jpg"], sources: ["public/textures/scratch.jpg"], size: [SCRATCH.w, SCRATCH.h], args: ["-vf", `scale=${SCRATCH.w}:${SCRATCH.h}:flags=lanczos`, ...JPEG(SCRATCH.q)] },
-  // JPEG under the .png name, so that no page changes; sent as image/jpeg (SERVED_AS: deploy's config.json, build's --serve)
-  ...[1, 2, 3, 4].map((n) => ({ id: `reel/tex/grain-${n}.png`, kind: "image", files: [`reel/tex/grain-${n}.png`], sources: [`public/reel/tex/grain-${n}.png`], args: JPEG(GRAIN_Q), type: "image/jpeg" })),
+  // Keep grain-*.png as true PNGs on static hosts (such as GitHub Pages) that cannot override Content-Type per file.
   { id: "reel/img/wheel.png", kind: "cutout", files: ["reel/img/wheel.png"], sources: ["public/reel/img/wheel.png"], args: ["half", "grey+alpha", "premultiplied 2x2 box"] },
   ...placesOnDisk().map((n) => ({ id: `machina/places/${n}`, kind: "image", files: [`machina/places/${n}`], sources: [`public/machina/places/${n}`], args: JPEG(PLACES_Q) })),
   ...LIGHTER_SEQUENCES.map((clip) => {

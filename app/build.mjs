@@ -165,7 +165,7 @@ const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</
 // known by, its name and description, and its picture, app/og.jpg, served at /og.jpg (MORE in
 // app/files.mjs): 1200 x 630, the owner's own picture (a VHS cassette with the name on its label),
 // kept under 300 KB so that messaging apps show it: their JPEG encoded again at ffmpeg -q:v 2, 4:4:4.
-const SITE = "https://www.vhs.productions/";
+const SITE = `${(process.env.SITE_URL || "https://observer-l.github.io/vhs-productions/").replace(/\/+$/, "")}/`;
 const CARD = { url: `${SITE}og.jpg`, width: 1200, height: 630, type: "image/jpeg", alt: "A black VHS cassette seen close, its worn paper label reading VHS.PRODUCTIONS." };
 const SHARED = [
   `<link rel="canonical" href="${SITE}">`,
@@ -213,9 +213,9 @@ const html = `<!doctype html>
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="${cssVar("ground")}">
 <title>${TITLE}</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="description" content="${attr(DESCRIPTION)}">
 ${SHARED}
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/dm-mono-latin-400-normal.woff2">
