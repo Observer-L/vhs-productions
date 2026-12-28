@@ -1,118 +1,141 @@
 # VHS Productions
 
-69 analogue video filters for the browser, and the editor to try them in: worn VHS tape, picture tubes, video-synth instruments, lens and film faults, tape and glitch transitions. Each one is built as a model of the machine it imitates (a signal, a tube, a deck, a lens), not as an overlay.
+**简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-**Try it: [vhs.productions](https://www.vhs.productions)**. Upload a video, stack filters, export an MP4. Nothing is uploaded: the file stays in your browser.
+69 款运行在浏览器中的复古模拟视频滤镜与实时编辑器：磨损 VHS 录像带、显像管、模拟视频合成器、镜头与胶片瑕疵、磁带与故障转场。每一款滤镜都基于真实设备的物理与信号建模（信号、显像管、录放机、镜头），而非简单贴图叠加。
 
-Created by [@dmitrykurash](https://x.com/dmitrykurash).
+**在线体验：[observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**。上传本地视频、自由堆叠滤镜、保存自定义预设并导出 MP4。全流程纯本地浏览器渲染，视频不会上传到任何服务器。
 
-![The editor: the stack of filters and the list of all 69 on the left, the picture in the middle, the sample footage and the chosen filter's settings on the right](docs/images/editor.jpg)
+- **维护与增强**：观测者（[@Observer-L](https://github.com/Observer-L)） · 主页：[observer-l.github.io](https://observer-l.github.io)
+- **原项目作者**：[@dmitrykurash](https://x.com/dmitrykurash) · 上游仓库：[dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions) · 原版演示：[vhs.productions](https://www.vhs.productions)
 
-Some of the looks, one frame each on the sample footage that comes with the repository. Click a picture to open its stack in the editor.
+![编辑器界面：左侧为已应用的滤镜图层栈、自定义预设面板与全部 69 款滤镜库，中间为实时预览画面，右侧为示例素材与当前滤镜参数控制](docs/images/editor.jpg)
 
-| [![A hand as a relief of bent raster lines, glowing](docs/images/look-b12-hand.jpg)](https://www.vhs.productions/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![A head in profile drawn in bent vertical raster lines](docs/images/look-b12-profile.jpg)](https://www.vhs.productions/#B12?footage=m-profile) | [![A silhouette in overdriven pink on blue, with scan lines and streaks](docs/images/look-b14.jpg)](https://www.vhs.productions/#B14?state=pinklit) |
+## 本分支新增与优化
+
+在完整保留上游 69 款滤镜与 WebGL 2 / Remotion 渲染引擎的基础上，本仓库新增并优化了以下功能：
+
+- **多语言完整支持（中 / 英 / 日 / 韩）**：
+  - 顶栏支持 **简体中文、English、日本語、한국어** 实时切换，自动记住语言偏好并适配系统语言。
+  - 完整覆盖全部界面文案、6 大滤镜分组、69 款滤镜名称与说明、106 个参数标签、49 个选项文案、126 条参数提示与 25 个示例素材说明。
+  - 支持多语言关键词搜索滤镜，并针对中日韩（CJK）环境补充系统无衬线/等宽字体回退。
+- **自定义预设管理（本地保存 + JSON 导入导出）**：
+  - 左侧「图层」下方新增可折叠 **预设（Presets）** 面板，可将当前滤镜栈顺序与每个滤镜的精确参数命名保存至浏览器 `localStorage`（刷新不丢失）。
+  - 支持一键应用预设并自动高亮当前匹配项、一键原地覆盖更新或同名覆盖、两步内联防误删确认（无弹窗打断）。
+  - 支持 **导出为 JSON 备份文件** 与 **从 JSON 文件导入合并**（兼容整包、数组与单条预设，按名称/ID 智能更新与去重），方便跨设备同步与分享。
+- **GitHub Pages 自动化部署与静态托管兼容优化**：
+  - 新增 GitHub Actions 工作流（[`.github/workflows/pages.yml`](.github/workflows/pages.yml)），推送至 `main` 自动执行 `npm run typecheck`、构建并发布至 GitHub Pages，并通过缓存 `app/.media` 显著加速二次构建。
+  - 将构建产物中的图标与静态资源改为相对路径并支持 `SITE_URL` 环境变量，原生适配项目子路径（`/vhs-productions/`）部署，不覆盖同账号其他 Pages 站点。
+  - 优化 `app/media.mjs`，确保胶片颗粒贴图（`grain-1~4.png`）输出真实 PNG 编码，避免严格按扩展名返回 MIME 类型的静态托管出现解码问题，并自动生成 `.nojekyll`。
+
+## 效果预览
+
+以下为仓库内置示例素材的单帧渲染效果，点击任意图片即可在在线编辑器中直接打开对应滤镜组合：
+
+| [![弯曲光栅线浮雕与辉光手部特写](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-productions/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![弯曲竖直光栅线勾勒的侧脸](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-productions/#B12?footage=m-profile) | [![过载粉蓝剪影与扫描拖尾](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-productions/#B14?state=pinklit) |
 |:---:|:---:|:---:|
-| **B12** scan processor, **C05** bloom | **B12** scan processor | **B14** overdriven studio chain |
-| [![A skull in a helmet off a VHS tape: soft, colour lagging, a tracking band](docs/images/look-vhs-tape.jpg)](https://www.vhs.productions/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![A skull behind a visor, off a worn tape with a wide band of noise](docs/images/look-worn-tape.jpg)](https://www.vhs.productions/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![A rider bowed over a motorcycle, off tape on an aperture-grille tube](docs/images/look-tape-on-a-grille.jpg)](https://www.vhs.productions/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
-| **A01** bandwidth smear, **A02** colour lag, **A13** VHS tape, **C05** bloom | **A02** colour lag, **A13** VHS tape, worn out | **A13** VHS tape, **E02** aperture grille, **C05** bloom |
-| [![A skull from under the chin as halftone dots on an amber monitor](docs/images/look-amber-halftone.jpg)](https://www.vhs.productions/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![A wall of flame as a thermal camera sees it, on deep scan lines](docs/images/look-thermal.jpg)](https://www.vhs.productions/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![Two hands about to touch, on a green monitor](docs/images/look-green-monitor.jpg)](https://www.vhs.productions/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
-| **B07** tube halftone, **E05** monochrome monitor, **C05** bloom | **B09** thermal camera, **E04** deep scan lines, **C05** bloom | **E05** monochrome monitor, **C05** bloom |
+| **B12** 模拟扫描处理器 + **C05** 高光辉光 | **B12** 模拟扫描处理器 | **B14** 过载演播室链路 |
+| [![柔和泛光、色度滞后与磁迹噪点带的 VHS 画面](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-productions/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![重度磨损磁带与大面积雪花失锁带](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-productions/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![特丽珑孔栅显像管上的 VHS 翻录画面](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-productions/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
+| **A01** 带宽拖影 + **A02** 色度滞后 + **A13** VHS 录像带 + **C05** 高光辉光 | **A02** 色度滞后 + **A13** 重度磨损 VHS | **A13** VHS 录像带 + **E02** 特丽珑光栅管 + **C05** 高光辉光 |
+| [![琥珀单色监视器上的显像管半调网点](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-productions/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![深邃扫描线上的热成像火焰画面](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-productions/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![绿屏单色监视器上即将相触的双手](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-productions/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
+| **B07** 显像管网点 + **E05** 单色监视器 + **C05** 高光辉光 | **B09** 热成像相机 + **E04** 深邃扫描线 + **C05** 高光辉光 | **E05** 单色监视器 + **C05** 高光辉光 |
 
-## What is in the box
+## 包含哪些滤镜
 
-| Group | What is in it | Filters |
+| 分组 | 内容说明 | 数量 |
 |---|---|---|
-| **A** | Signal and tape faults: bandwidth smear, colour lag, line jitter, tear, vertical roll, static and snow, ghosting, degauss, VHS tape, switch-on, dither, digital glitch | 18 |
-| **B** | Footage treatments: dots, hard contrast, grit, thermal, mosaic, and the video instruments (a scan processor, a colourizer, an overdriven studio chain, stipple, colour-lock bands) | 17 |
-| **C** | Lens, camera and print: RGB split, chromatic aberration, depth of field with bokeh, bloom, grain, dust and scratches, print wear, light leaks | 11 |
-| **D** | Transitions: pull through, whip, paint drag, glitch, roll, scan, power, static cut, tape cut | 10 |
-| **E** | Tubes and screens: slot mask, aperture grille, a portable set, deep scan lines, a monochrome monitor, a beam shutter, a wall of screens, a TV switching on | 8 |
-| **F** | One-offs: thermal bars, a depth rig, time split, echo, rolling shutter | 5 |
+| **A** | 信号与磁带故障：带宽拖影、色度滞后、行同步抖动、行撕裂、场同步滚动、雪花噪点、重影、消磁抖动、VHS 录像带、开机显像、有序抖动、数字故障等 | 18 |
+| **B** | 影像风格化与模拟仪器：半调网点、极硬黑白、蚀边颗粒、热成像、马赛克，以及模拟扫描处理器、模拟上色器、过载演播室链路、点彩噪粒、失锁色带等 | 17 |
+| **C** | 镜头、相机与胶片印制：RGB 缩放分色、多光谱色散、景深与散景、高光辉光（Bloom）、颗粒/灰尘与雾晕、粗印磨损、漏光烧灼等 | 11 |
+| **D** | 转场特效：穿透推进、甩镜、刮刀拖漆、故障块、滚屏、逐行扫描、开关机、折射光环波、雪花切台、磁带硬切 | 10 |
+| **E** | 显像管与屏幕：槽孔荫罩管、特丽珑光栅管、便携小电视、深邃扫描线、单色监视器、高速快门扫束、实景屏幕墙、老电视磁带开机 | 8 |
+| **F** | 特殊实验效果：热成像纵条、多平面景深机位、时间分色残影、长曝光残影回声、卷帘快门畸变 | 5 |
 
-Every filter, with what it does, each setting and its range: **[docs/filters.md](docs/filters.md)** (the same as data: [docs/filters.json](docs/filters.json)).
+全部 69 款滤镜的详细说明、参数及取值范围见 **[docs/filters.md](docs/filters.md)**（结构化数据版：[docs/filters.json](docs/filters.json)）。
 
-Two kinds of filter:
+滤镜分为两种底层实现：
 
-- **49 shader filters** are settings of one WebGL 2 engine (`engine/`): GLSL passes for the signal, the tape, the tube, the lens and the camera.
-- **20 browser filters** are React components made of SVG and CSS filters (`app/src/reel/`), played with [Remotion](https://www.remotion.dev).
+- **49 款着色器滤镜**：由同一套 WebGL 2 引擎（`engine/`）驱动，通过 GLSL 通道依次模拟信号、磁带、显像管、镜头与相机成像。
+- **20 款浏览器滤镜**：基于 SVG 与 CSS 滤镜实现的 React 组件（`app/src/reel/`），由 [Remotion](https://www.remotion.dev) 驱动播放。
 
-## Run the editor
+## 本地运行编辑器
 
-You need Node 22 or later.
+需要 Node.js 22 或更高版本。
 
 ```bash
-git clone https://github.com/dmitrykurash/vhs-productions.git
+git clone https://github.com/Observer-L/vhs-productions.git
 cd vhs-productions
 npm install
 npm start
 ```
 
-Open http://127.0.0.1:5174. The first start takes about a minute: it makes lighter copies of the sample footage and thumbnails into `app/.media`. After that it takes a few seconds.
+打开 http://127.0.0.1:5174。首次启动约需 1 分钟，会自动生成轻量示例素材与缩略图至 `app/.media`；之后启动仅需数秒。
 
-`npm run build` writes the whole site to `app/dist`, a static folder any file server can host.
+执行 `npm run build` 会将完整静态站点输出至 `app/dist`，可部署到任意静态文件服务器或 GitHub Pages。
 
-## A look is one line
+## 一行地址即是一套滤镜风格
 
-A stack of filters and all its settings fit in the page address, so a look can be saved, shared, or handed to an agent:
-
-```
-#A13                                   VHS tape at its defaults
-#A13?track=0.6                         one setting changed
-#A13+E03+C08?A13.track=0.6             tape, then a portable set, then film grain
-```
-
-Paste it after the site's address: [vhs.productions/#A13+E03+C08](https://www.vhs.productions/#A13+E03+C08). The grammar and the rules of a stack are at the top of [docs/filters.md](docs/filters.md).
-
-## Use it with a coding agent
-
-The repository is written to be handed to an agent (Claude Code, Codex, Cursor and the like). Clone it, open it with your agent, and say what you want:
-
-> Read AGENTS.md. I want my clip to look like a worn VHS tape playing on a small portable TV. Start the editor and give me two or three looks to try, as addresses.
-
-> Read AGENTS.md. I am cutting a video in Remotion in `../my-film`. Put filter A13 with tracking error 0.6 on scene 3.
-
-> Read AGENTS.md. Add a new signal fault that drops every other field, with a slider for how often.
-
-[AGENTS.md](AGENTS.md) is the agent's manual: the map of the code, how a filter is defined, how to draw a stack onto your own frames, and the checks to run. [llms.txt](llms.txt) is the short index.
-
-## The layout
+滤镜组合与全部改动参数都会实时编码进 URL Hash 中，可直接保存书签、分享链接或交给 AI Agent：
 
 ```
-engine/        the WebGL 2 engine: shaders and the numbers that drive them
-  crt/           the signal and the tube
-  machina/       video instruments, tape decks, transitions, screens in rooms
-app/           the editor (what runs at vhs.productions)
-  src/engine/    the 49 shader filters as the editor offers them, and how a stack drives the engine
-  src/reel/      the 20 browser filters
-  src/export/    video files in and out, in the browser
-  src/shell/     the interface
-  tools/         the checks
-public/        sample footage, frames and photographs the filters are shown on
-docs/          the catalogue of filters (generated from the code), and this page's pictures
-scripts/       small tools
+#A13                                   默认参数 VHS 录像带
+#A13?track=0.6                         调整单个参数
+#A13+E03+C08?A13.track=0.6             VHS 磁带 + 便携小电视 + 实拍胶片颗粒
 ```
 
-## Checks
+直接拼接到站点地址后打开即可：[observer-l.github.io/vhs-productions/#A13+E03+C08](https://observer-l.github.io/vhs-productions/#A13+E03+C08)。也可以在左侧 **预设** 面板中将常用组合保存为本地预设或导出 JSON 备份。滤镜栈语法与排序规则见 [docs/filters.md](docs/filters.md) 顶部。
+
+## 配合 AI 编程助手使用
+
+仓库专为 Claude Code、Codex、Cursor、Antigravity 等 AI 编程助手整理了说明文档，克隆后直接让助手阅读 `AGENTS.md` 即可：
+
+> 阅读 AGENTS.md。我想把视频做成在便携小电视上播放的磨损 VHS 效果，启动编辑器并给我两三个地址链接试看。
+
+> 阅读 AGENTS.md。我正在 `../my-film` 用 Remotion 剪辑视频，请给第 3 个场景加上磁迹误差 0.6 的 A13 滤镜。
+
+> 阅读 AGENTS.md。新增一个隔场丢帧的信号故障滤镜，并提供频率调节滑块。
+
+详见 [AGENTS.md](AGENTS.md)（完整代码地图、滤镜定义规范、自定义渲染与检查说明）以及精简索引 [llms.txt](llms.txt)。
+
+## 目录结构
+
+```
+engine/             WebGL 2 核心引擎：GLSL 着色器与成像参数
+  crt/                信号与显像管管线
+  machina/            视频仪器、录放机、转场与实景屏幕
+app/                在线编辑器
+  src/engine/         49 款着色器滤镜注册与图层栈驱动
+  src/reel/           20 款浏览器滤镜（Remotion）
+  src/export/         浏览器端本地视频读取与 MP4 导出
+  src/i18n/           简体中文 / English / 日本語 / 한국어 四语词典与运行时
+  src/presets.ts      自定义预设持久化与 JSON 导入导出逻辑
+  src/shell/          编辑器界面组件（含 presets.tsx 预设面板）
+  tools/              自动化检查脚本
+.github/workflows/  GitHub Pages 自动构建与发布工作流
+public/             示例视频、帧序列与实拍贴图
+docs/               自动生成的滤镜目录与文档配图
+scripts/            辅助脚本工具
+```
+
+## 检查命令
 
 ```bash
-npm run check          # types, the catalogue, the rules of a stack, every number the engine is handed (no browser)
-npm run check:page     # the editor driven end to end in an emulated DOM
-npm run check:reel     # the browser filters, in an emulated DOM
-npm run check:engine   # the engine's WebGL calls, in headless Chrome
+npm run check          # 类型检查、目录一致性、图层栈规则与引擎参数校验（无需浏览器）
+npm run check:page     # 在模拟 DOM 中端到端驱动编辑器
+npm run check:reel     # 在模拟 DOM 中检查浏览器滤镜
+npm run check:engine   # 在无头 Chrome 中检查引擎 WebGL 调用
 ```
 
-## Good to know
+## 使用须知
 
-- **Browsers.** The filters need WebGL 2. Export needs WebCodecs: a recent Chrome or Edge, or Safari 16.4 and later. A stack that holds browser filters cannot be exported in Safari yet.
-- **Export.** 30 frames a second, up to 1920 px on the long side, up to 120 seconds a file.
-- **Remotion.** The browser filters and the editor's player use Remotion, which has its own licence: free for individuals and small teams, paid for larger companies. See [CREDITS.md](CREDITS.md).
-- **In your own Remotion film.** The engine draws a frame from its frame number alone, which is what frame-exact rendering needs, but a ready-made Remotion component is not in this repository yet. [AGENTS.md](AGENTS.md) describes the route for an agent to build one; the tested way to put a look on a finished shot is the editor's Export.
-- **Typefaces.** The editor here is set in DM Mono and DM Sans, which `npm install` fetches. The hosted site uses a commercial typeface that is not part of this repository, so the two look a little different.
-- **The films.** These filters were made for a handful of short films. The films themselves are not here; the catalogue's "Used in" lines say where a filter was used and at what settings, as values known to look right.
-- **Your own site.** `npm run build` output can go on any static host. `app/deploy.mjs` builds for Vercel. The page's canonical address is `SITE` in `app/build.mjs`: change it if you host a copy.
+- **浏览器要求**：滤镜需要 WebGL 2；视频导出需要 WebCodecs（新版 Chrome / Edge，或 Safari 16.4+）。包含浏览器滤镜（Remotion）的组合目前暂不支持在 Safari 导出。
+- **导出规格**：30 fps，长边最高 1920 px，单文件最长 120 秒。
+- **Remotion 协议**：浏览器滤镜与播放器使用了 Remotion，其遵循独立协议（个人与小团队免费，大型企业需商业授权），详见 [CREDITS.md](CREDITS.md)。
+- **字体差异**：本地/托管版使用 `npm install` 拉取的 DM Mono 与 DM Sans（CJK 界面自动回退本地无衬线/等宽字体），与上游商业站点字体略有不同。
+- **独立部署**：`npm run build` 输出纯静态目录，可通过 `SITE_URL` 环境变量指定线上域名/子路径，也保留了 Vercel 构建脚本 `app/deploy.mjs`。
 
-## Licence
+## 开源协议与致谢
 
-[MIT](LICENSE), © 2026 Dmitry Kurash. Third-party work and what is not included: [CREDITS.md](CREDITS.md).
-
-Made something with it? Show [@dmitrykurash](https://x.com/dmitrykurash) on X.
+- 协议：[MIT](LICENSE)，© 2026 Dmitry Kurash。第三方资源及未包含内容说明见 [CREDITS.md](CREDITS.md)。
+- 感谢原作者 [@dmitrykurash](https://x.com/dmitrykurash) 开源 [vhs-productions](https://github.com/dmitrykurash/vhs-productions)。
+- 本分支由 **观测者（[@Observer-L](https://github.com/Observer-L)）** 维护与持续优化，欢迎访问个人主页 [observer-l.github.io](https://observer-l.github.io)。
