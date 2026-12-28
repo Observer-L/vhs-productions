@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { explain, insert, move, nameOf, stackPlace, visualOrder, type Catalog, type Placed } from "../stack";
+import { useI18n } from "../i18n";
+import { insert, move, stackPlace, visualOrder, type Catalog, type Placed } from "../stack";
 import { cls, keyboardFocus } from "./controls";
 import type { Said } from "./upload";
 
@@ -83,6 +84,7 @@ export const LayersPanel: React.FC<{
   onMove: (id: string, at: number) => void;
   onDrag: (d: Drag | null) => void;
 }> = ({ cat, ids, selected, idle, drag, overPicture, message, touch, onSelect, onRemove, onClear, onReset, onAdd, onMove, onDrag }) => {
+  const { ui, filterName, effectDisplayName, explainWhy } = useI18n();
   const root = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   /** The place asked for by the pointer (an insertion index into the stack without the dragged filter), while over the panel. */
@@ -148,9 +150,9 @@ export const LayersPanel: React.FC<{
   const refused = Boolean(preview && preview.at < 0);
   const lands = preview && preview.changed ? preview.at : null;
   const said = preview?.why
-    ? explain(cat, preview.why, preview.ids)
+    ? explainWhy(cat, preview.why, preview.ids)
     : preview && drag?.kind === "row" && !preview.changed && preview.at >= 0
-      ? `${nameOf(cat, preview.id)} is applied already: dropping it selects it.`
+      ? ui.alreadyAppliedDrop(effectDisplayName(cat, preview.id))
       : "";
 
   const takes = (e: React.DragEvent) => Boolean(drag) || hasType(e, ROW_TYPE) || hasType(e, LAYER_TYPE);
@@ -173,6 +175,7 @@ export const LayersPanel: React.FC<{
 
   const rows = shown.map((id) => {
     const e = cat.byId.get(id)!;
+    const name = filterName(e.id, e.name);
     const isSelected = id === selected;
     const isIdle = idle.has(id);
     // the row: a container that is dragged and filled on hover, holding its main part (a button:
@@ -199,7 +202,7 @@ export const LayersPanel: React.FC<{
           data-layer={id}
           data-selected={isSelected ? "" : undefined}
           data-idle={isIdle ? "" : undefined}
-          title={`${e.id} ${e.name}${isIdle ? ": it does nothing at the moment, a filter after it replaces everything it sets" : ""}`}
+          title={`${e.id} ${name}${isIdle ? ui.layerIdleSuffix : ""}`}
           onClick={() => onSelect(id)}
           onKeyDown={(ev) => {
             if (ev.altKey || ev.metaKey || ev.ctrlKey) {
@@ -230,9 +233,9 @@ export const LayersPanel: React.FC<{
           }}
         >
           <span className="layer-id">{e.id}</span>
-          <span className="layer-name">{e.name}</span>
+          <span className="layer-name">{name}</span>
         </div>
-        <button type="button" className="layer-remove" tabIndex={-1} aria-label={`Remove ${e.id} ${e.name}`} title="Remove" data-remove={id} onClick={() => onRemove(id)}>
+        <button type="button" className="layer-remove" tabIndex={-1} aria-label={ui.removeLayerAria(`${e.id} ${name}`)} title={ui.remove} data-remove={id} onClick={() => onRemove(id)}>
           <Cross />
         </button>
       </div>
@@ -251,7 +254,7 @@ export const LayersPanel: React.FC<{
       className={cls("panel", "panel-layers", drag && "is-armed", (at !== null || (overPicture && drag?.kind === "row")) && "is-over", refused && "is-refusing")}
       tabIndex={-1}
       data-stack=""
-      aria-label="Layers: the applied filters, the first applied on top"
+      aria-label={ui.layersAria}
       onDragEnter={(e) => {
         if (takes(e)) e.preventDefault();
       }}
@@ -279,24 +282,24 @@ export const LayersPanel: React.FC<{
     >
       <header className="layers-head">
         <div className="list-title">
-          <span className="list-label">Layers</span>
+          <span className="list-label">{ui.layers}</span>
           <span className="list-count" data-layers-count="">
             {shown.length}
           </span>
         </div>
         <div className="layers-actions">
-          <button type="button" className="text-button" data-reset="" onClick={onReset} title="Every layer back to its defaults, and the picture from the start">
-            Reset
+          <button type="button" className="text-button" data-reset="" onClick={onReset} title={ui.resetTitle}>
+            {ui.reset}
           </button>
-          <button type="button" className="text-button" data-clear="" disabled={!ids.length} onClick={onClear} title="Take every filter off">
-            Clear
+          <button type="button" className="text-button" data-clear="" disabled={!ids.length} onClick={onClear} title={ui.clearTitle}>
+            {ui.clear}
           </button>
         </div>
       </header>
       <div ref={list} className="layers-rows">
         {rows}
         <div className={cls("stack-hint", markHint && "has-marker-before")}>
-          {touch ? (ids.length ? "Tap + to add more filters" : "Tap + to add filters") : ids.length ? "Drop more filters to apply" : "Drop filters to apply"}
+          {touch ? (ids.length ? ui.tapMoreHint : ui.tapHint) : ids.length ? ui.dropMoreHint : ui.dropHint}
         </div>
       </div>
       <div className="stack-message" data-stack-message="" aria-live="polite">

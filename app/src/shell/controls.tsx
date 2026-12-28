@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useI18n } from "../i18n";
 import { atFraction, ends, fraction, showValue, snap, stepped, type RangeDef } from "../stack";
 
 /**
@@ -71,7 +72,10 @@ const INSET = 6;
  * typed is held as a draft and handed on only while it is a number inside the range; Enter or leaving
  * the field takes it clamped and on the steps, Escape puts back the value from before.
  */
-export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number) => void }> = ({ p, value, onChange }) => {
+export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number) => void; label?: string; hint?: string }> = ({ p, value, onChange, label: labelProp, hint: hintProp }) => {
+  const { ui } = useI18n();
+  const label = labelProp ?? p.label;
+  const hint = hintProp ?? p.hint;
   const bar = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const live = useRef({ value, onChange });
@@ -131,12 +135,12 @@ export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number
       className={cls("bar", "slider", dragging && "is-dragging", draft !== null && "is-typing")}
       role="slider"
       tabIndex={0}
-      aria-label={p.label}
+      aria-label={label}
       aria-valuemin={lo}
       aria-valuemax={hi}
       aria-valuenow={value}
       aria-valuetext={showValue(p, value)}
-      title={p.hint}
+      title={hint}
       data-param={p.key}
       data-kind="range"
       onPointerDown={(e) => {
@@ -222,7 +226,7 @@ export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number
     >
       <span className="slider-fill" style={{ width: `calc(${f} * (100% - ${2 * INSET + HANDLE}px) + ${2 * INSET + HANDLE}px)` }} aria-hidden="true" />
       <span className="slider-handle" style={{ left: `calc(${f} * (100% - ${2 * INSET + HANDLE}px) + ${INSET}px)` }} aria-hidden="true" />
-      <span className="bar-label">{p.label}</span>
+      <span className="bar-label">{label}</span>
       {draft === null ? (
         <span className="bar-value slider-value" data-value="">
           {showValue(p, value)}
@@ -236,7 +240,7 @@ export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number
           spellCheck={false}
           autoComplete="off"
           value={draft}
-          aria-label={`${p.label}, value`}
+          aria-label={ui.sliderValueAria(label)}
           onChange={(e) => {
             const text = e.target.value;
             setDraft(text);
@@ -291,7 +295,9 @@ export const Dropdown: React.FC<{
   title?: string;
   data?: DataAttrs;
   disabled?: boolean;
-}> = ({ label, value, choices, onChange, title, data, disabled }) => {
+  className?: string;
+  displayValue?: string;
+}> = ({ label, value, choices, onChange, title, data, disabled, className, displayValue }) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
@@ -345,7 +351,7 @@ export const Dropdown: React.FC<{
   }, [open, active]);
 
   return (
-    <div ref={root} className={cls("dropdown", open && "is-open")} {...data}>
+    <div ref={root} className={cls("dropdown", open && "is-open", className)} {...data}>
       <button
         ref={button}
         type="button"
@@ -372,7 +378,7 @@ export const Dropdown: React.FC<{
         }}
       >
         <span className="bar-label">{label}</span>
-        <span className="bar-value">{current ? current.label : value}</span>
+        <span className="bar-value">{displayValue ?? (current ? current.label : value)}</span>
         <Chevron />
       </button>
       {open ? (
@@ -501,6 +507,7 @@ export const Stretch: React.FC<{
   onChange: (from: number, to: number) => void;
   data?: DataAttrs;
 }> = ({ label, length, from, to, most, least, step, show, onChange, data }) => {
+  const { ui } = useI18n();
   const bar = useRef<HTMLDivElement>(null);
   const live = useRef({ from, to, onChange });
   live.current = { from, to, onChange };
@@ -547,7 +554,7 @@ export const Stretch: React.FC<{
       className={cls("stretch-handle", dragging === which && "is-dragging")}
       role="slider"
       tabIndex={0}
-      aria-label={`${label}, ${which === "from" ? "start" : "end"}`}
+      aria-label={which === "from" ? ui.stretchStartAria(label) : ui.stretchEndAria(label)}
       aria-valuemin={0}
       aria-valuemax={L}
       aria-valuenow={which === "from" ? from : to}

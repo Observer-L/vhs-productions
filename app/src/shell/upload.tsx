@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { clock, lengthWords, UPLOAD } from "../stack";
+import { useI18n } from "../i18n";
+import { clock, UPLOAD } from "../stack";
 import { EXPORT_MAX_SECONDS, type FootageDef } from "../types";
 import { loadExport } from "./media";
 
@@ -22,20 +23,20 @@ export const looksLikeVideo = (f: File) => (f.type ? f.type.startsWith("video/")
  * anything with a message, not only this window's Error: a DOMException, or an error made in
  * another realm (a worker's, a frame's), carries its words the same way.
  */
-export const messageOf = (e: unknown) => {
+export const messageOf = (e: unknown, fallback = "The browser could not say why.") => {
   const raw = typeof e === "string" ? e : e && typeof e === "object" && "message" in e ? (e as { message: unknown }).message : "";
   const m = typeof raw === "string" ? raw : "";
-  return m.trim() || "The browser could not say why.";
+  return m.trim() || fallback;
 };
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
 /** The facts of a video as the line says them: "1080 × 1920 · 0:24 · with sound". */
-export const factsOf = (f: FootageDef) => {
+export const factsOf = (f: FootageDef, soundLabels = { withSound: "with sound", noSound: "no sound" }) => {
   const u = f.upload;
   if (!u) return "";
   const d = Math.max(0, u.duration);
-  return `${u.width} × ${u.height} · ${clock(d).replace(/\.\d$/, "")} · ${u.audio ? "with sound" : "no sound"}`;
+  return `${u.width} × ${u.height} · ${clock(d).replace(/\.\d$/, "")} · ${u.audio ? soundLabels.withSound : soundLabels.noSound}`;
 };
 
 /**
@@ -54,12 +55,13 @@ export const useUpload = ({
   onReady: (f: FootageDef) => string | void;
   onRemoved: () => string | void;
 }) => {
+  const i18n = useI18n();
   const [upload, setUpload] = useState<FootageDef | null>(null);
   const [reading, setReading] = useState(false);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const live = useRef({ say, blocked, onReady, onRemoved, upload });
-  live.current = { say, blocked, onReady, onRemoved, upload };
+  const live = useRef({ say, blocked, onReady, onRemoved, upload, i18n });
+  live.current = { say, blocked, onReady, onRemoved, upload, i18n };
   /** The read under way (a later one wins). */
   const reads = useRef(0);
 
@@ -75,32 +77,36 @@ export const useUpload = ({
     const all = Array.from(files ?? []);
     if (!all.length) return;
     const l = live.current;
-    if (l.blocked) return l.say({ head: "Wait for the export to finish", text: "A new video can be added when it is done." });
+    const { ui } = l.i18n;
+    if (l.blocked) return l.say({ head: ui.waitExportHead, text: ui.waitExportText });
     const videos = all.filter(looksLikeVideo);
-    if (!videos.length) return l.say({ head: "That is not a video file", text: "Try an MP4, MOV or WebM." });
+    if (!videos.length) return l.say({ head: ui.notVideoHead, text: ui.notVideoText });
     const file = videos[0];
     const several = all.length > 1;
     const n = ++reads.current;
     setReading(true);
-    l.say({ head: "Reading your video…" }, true);
+    l.say({ head: ui.readingYourVideoHead }, true);
     let p;
     try {
       p = await (await loadExport()).probe(file);
     } catch (e) {
       if (n !== reads.current) return;
       setReading(false);
-      live.current.say({ head: "Cannot read this video", text: messageOf(e) });
+      const curUi = live.current.i18n.ui;
+      live.current.say({ head: curUi.cannotReadVideoHead, text: live.current.i18n.translateRuntime(messageOf(e, curUi.browserNoReason)) });
       return;
     }
     if (n !== reads.current) return;
     setReading(false);
+    const curI18n = live.current.i18n;
+    const curUi = curI18n.ui;
     const width = Math.round(p.width),
       height = Math.round(p.height);
-    if (!(width > 0 && height > 0 && p.duration > 0)) return live.current.say({ head: "Cannot read this video", text: "It has no picture this browser can show." });
+    if (!(width > 0 && height > 0 && p.duration > 0)) return live.current.say({ head: curUi.cannotReadVideoHead, text: curUi.noShowablePicture });
     const url = URL.createObjectURL(file);
     const f: FootageDef = {
       id: UPLOAD,
-      label: "Your video",
+      label: curUi.yourVideo,
       kind: "upload",
       clip: "",
       fps: p.fps > 0 ? p.fps : 30,
@@ -110,12 +116,14 @@ export const useUpload = ({
     const replaced = Boolean(live.current.upload);
     setUpload(f);
     const why = live.current.onReady(f);
+    const limit = curI18n.lengthWords(EXPORT_MAX_SECONDS);
     const notes = [
-      several ? "One video at a time: the first was taken." : "",
-      p.duration > EXPORT_MAX_SECONDS + 1e-6 ? `Longer than ${lengthWords(EXPORT_MAX_SECONDS)}: an export takes up to ${lengthWords(EXPORT_MAX_SECONDS)} of it.` : "",
-      why || "",
+      several ? curUi.oneVideoAtATime : "",
+      p.duration > EXPORT_MAX_SECONDS + 1e-6 ? curUi.longerThanLimit(limit) : "",
+      why ? curI18n.translateRuntime(why) : "",
     ].filter(Boolean);
-    live.current.say({ head: replaced ? `Your video was replaced · ${factsOf(f)}` : `Your video · ${factsOf(f)}`, text: notes.join(" ") || undefined });
+    const facts = factsOf(f, { withSound: curUi.withSound, noSound: curUi.noSound });
+    live.current.say({ head: replaced ? curUi.videoReplacedHead(facts) : curUi.videoLoadedHead(facts), text: notes.join(" ") || undefined });
   }, []);
 
   const remove = useCallback(() => {
@@ -124,7 +132,7 @@ export const useUpload = ({
     setReading(false);
     setUpload(null);
     const why = live.current.onRemoved();
-    live.current.say({ head: "Your video was removed", text: why || undefined });
+    live.current.say({ head: live.current.i18n.ui.videoRemovedHead, text: why || undefined });
   }, []);
 
   const pick = useCallback(() => {
@@ -200,12 +208,14 @@ export const useUpload = ({
 };
 
 /** Over the whole page while a file is held over it. */
-export const DropOverlay: React.FC<{ on: boolean; blocked: boolean }> = ({ on, blocked }) =>
-  on ? (
+export const DropOverlay: React.FC<{ on: boolean; blocked: boolean }> = ({ on, blocked }) => {
+  const { ui } = useI18n();
+  return on ? (
     <div className="drop-overlay" data-drop-overlay="" aria-hidden="true">
       <div className="drop-box">
-        <span className="drop-title">{blocked ? "Wait for the export to finish" : "Drop your video"}</span>
-        <p className="drop-text">It stays on this device: nothing is uploaded anywhere.</p>
+        <span className="drop-title">{blocked ? ui.waitExportHead : ui.dropYourVideo}</span>
+        <p className="drop-text">{ui.dropStaysOnDevice}</p>
       </div>
     </div>
   ) : null;
+};

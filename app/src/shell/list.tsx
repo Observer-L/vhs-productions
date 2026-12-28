@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { useI18n } from "../i18n";
 import type { EffectMeta } from "../types";
 import { cls, keyboardFocus } from "./controls";
 import { ROW_TYPE, useDragStart, type Drag } from "./layers";
@@ -29,6 +30,7 @@ export const EffectList: React.FC<{
   onAdd: (id: string) => void;
   onDrag: (d: Drag | null) => void;
 }> = ({ groups, all, visible, applied, selected, filter, onFilter, onShow, onAdd, onDrag }) => {
+  const { ui, groupName, filterName, filterAbout } = useI18n();
   const started = useDragStart(onDrag);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -44,19 +46,19 @@ export const EffectList: React.FC<{
     <>
       <header className="list-head">
         <div className="list-title">
-          <span className="list-label">Filters</span>
+          <span className="list-label">{ui.filters}</span>
           <span className="list-count" data-count="">
-            {filter.trim() ? `${visible.length} of ${all}` : all}
+            {filter.trim() ? ui.filterCountMatch(visible.length, all) : all}
           </span>
         </div>
         <input
           className="bar search"
           type="search"
-          placeholder="Search"
+          placeholder={ui.searchPlaceholder}
           value={filter}
           spellCheck={false}
           autoComplete="off"
-          aria-label="Search the filters"
+          aria-label={ui.searchAria}
           data-filter=""
           onChange={(e) => onFilter(e.target.value)}
           onKeyDown={(e) => {
@@ -75,11 +77,13 @@ export const EffectList: React.FC<{
             <section key={letter} className="group">
               <h2 className="group-title">
                 <span className="group-letter">{letter}</span>
-                <span className="group-name">{title}</span>
+                <span className="group-name">{groupName(letter, title)}</span>
               </h2>
               {rows.map((e) => {
                 const on = applied.has(e.id);
                 const sel = e.id === selected;
+                const name = filterName(e.id, e.name);
+                const about = filterAbout(e.id, e.about);
                 // the row: a container that is dragged and filled on hover, holding its main part
                 // (a button: shows the filter, or selects its layer if it is applied) and, beside it, the "+"
                 return (
@@ -102,7 +106,7 @@ export const EffectList: React.FC<{
                       aria-current={sel ? "true" : undefined}
                       data-row={e.id}
                       data-applied={on ? "" : undefined}
-                      title={e.about}
+                      title={about}
                       onClick={() => onShow(e.id)}
                       onKeyDown={(ev) => {
                         if (ev.altKey || ev.metaKey || ev.ctrlKey) return;
@@ -117,15 +121,15 @@ export const EffectList: React.FC<{
                       }}
                     >
                       <span className="row-id">{e.id}</span>
-                      <span className="row-name">{e.name}</span>
+                      <span className="row-name">{name}</span>
                     </div>
                     <button
                       type="button"
                       className="row-add"
                       tabIndex={-1}
                       data-add={e.id}
-                      aria-label={`Add ${e.id} ${e.name} to the layers`}
-                      title={on ? "Applied: select it" : "Add to the layers (or press +)"}
+                      aria-label={ui.addToLayersAria(`${e.id} ${name}`)}
+                      title={on ? ui.appliedSelectTitle : ui.addToLayersTitle}
                       onClick={() => onAdd(e.id)}
                     >
                       <Plus />
@@ -136,7 +140,7 @@ export const EffectList: React.FC<{
             </section>
           );
         })}
-        {!visible.length ? <div className="list-none">{all ? "Nothing matches." : "No filters were built into this page."}</div> : null}
+        {!visible.length ? <div className="list-none">{all ? ui.listNoneMatch : ui.listNoneBuilt}</div> : null}
       </div>
     </>
   );

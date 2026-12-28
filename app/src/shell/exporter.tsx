@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { bytesWords, clock, exportSize, lengthWords, timeLeft } from "../stack";
+import { useI18n, type UiStrings } from "../i18n";
+import { bytesWords, clock, exportSize, timeLeft } from "../stack";
 import { EXPORT_MAX_SECONDS, EXPORT_SIZES, FPS_OUT, type EffectMeta, type ExportProgress, type ExportResult, type FootageDef, type Layer, type Side } from "../types";
 import { BarButton, Dropdown, Progress, Stretch, Switch } from "./controls";
 import { loadExport } from "./media";
@@ -30,13 +31,14 @@ export const lengthOf = (f: FootageDef) =>
 const isAbort = (e: unknown) => Boolean(e && typeof e === "object" && (e as { name?: string }).name === "AbortError");
 
 export const useExport = ({ sides, say }: { sides: Record<EffectMeta["renderer"], Side>; say: (s: Said) => void }) => {
+  const i18n = useI18n();
   const [state, setState] = useState<ExportState>({ phase: "setup" });
   const [ability, setAbility] = useState<Ability>(null);
   const runs = useRef(0);
   const job = useRef<{ run: number; ctl: AbortController; job: Job; started: boolean } | null>(null);
   const url = useRef<string | null>(null);
-  const live = useRef({ say, sides });
-  live.current = { say, sides };
+  const live = useRef({ say, sides, i18n });
+  live.current = { say, sides, i18n };
 
   const letGo = () => {
     if (url.current) URL.revokeObjectURL(url.current);
@@ -57,10 +59,10 @@ export const useExport = ({ sides, say }: { sides: Record<EffectMeta["renderer"]
         try {
           setAbility(m.canExport());
         } catch (e) {
-          setAbility({ ok: false, why: messageOf(e) });
+          setAbility({ ok: false, why: messageOf(e, live.current.i18n.ui.browserNoReason) });
         }
       },
-      () => setAbility({ ok: false, why: "The export could not be loaded. Check the connection and try again." }),
+      () => setAbility({ ok: false, why: live.current.i18n.ui.exportLoadFailed }),
     );
   }, []);
 
@@ -113,8 +115,8 @@ export const useExport = ({ sides, say }: { sides: Record<EffectMeta["renderer"]
         if (!mine()) return;
         if (isAbort(e)) {
           setState({ phase: "setup" });
-          live.current.say({ head: "Export cancelled" });
-        } else setState({ phase: "error", message: messageOf(e), job: j.job });
+          live.current.say({ head: live.current.i18n.ui.exportCancelledHead });
+        } else setState({ phase: "error", message: messageOf(e, live.current.i18n.ui.browserNoReason), job: j.job });
       } finally {
         if (mine()) job.current = null;
       }
@@ -140,26 +142,29 @@ export const useExport = ({ sides, say }: { sides: Record<EffectMeta["renderer"]
 };
 
 /** "PREPARING…", "RENDERING · FRAME 132 OF 300", "FINISHING THE FILE…" */
-const stageWords = (p: ExportProgress) =>
-  p.stage === "preparing" ? "Preparing…" : p.stage === "finishing" ? "Finishing the file…" : `Rendering · frame ${Math.min(p.frames, Math.max(0, p.frame))} of ${p.frames}`;
+const stageWords = (p: ExportProgress, ui: UiStrings) =>
+  p.stage === "preparing" ? ui.stagePreparing : p.stage === "finishing" ? ui.stageFinishing : ui.stageRendering(Math.min(p.frames, Math.max(0, p.frame)), p.frames);
 const doneOf = (p: ExportProgress) => (p.stage === "preparing" ? 0 : p.stage === "finishing" ? 1 : p.frames > 0 ? p.frame / p.frames : 0);
 
 /** The progress, with Cancel, in the picture's place (the panel says only what is being made). */
-export const ExportRunning: React.FC<{ state: Extract<ExportState, { phase: "running" }>; onCancel: () => void }> = ({ state, onCancel }) => (
-  <div className="export-run" data-export-run={state.progress.stage}>
-    <div className="export-run-head">
-      <span className="export-run-words" data-export-stage="">
-        {stageWords(state.progress)}
-      </span>
-      {state.left !== null ? <span className="export-run-left">about {timeLeft(state.left)} left</span> : null}
+export const ExportRunning: React.FC<{ state: Extract<ExportState, { phase: "running" }>; onCancel: () => void }> = ({ state, onCancel }) => {
+  const { ui } = useI18n();
+  return (
+    <div className="export-run" data-export-run={state.progress.stage}>
+      <div className="export-run-head">
+        <span className="export-run-words" data-export-stage="">
+          {stageWords(state.progress, ui)}
+        </span>
+        {state.left !== null ? <span className="export-run-left">{ui.aboutTimeLeft(timeLeft(state.left))}</span> : null}
+      </div>
+      <Progress value={doneOf(state.progress)} label={ui.renderingAria} data={{ "data-export-progress": "" }} />
+      <BarButton onClick={onCancel} data={{ "data-export-cancel": "" }}>
+        {ui.cancel}
+      </BarButton>
+      <p className="export-text">{ui.keepTabFront}</p>
     </div>
-    <Progress value={doneOf(state.progress)} label="Rendering" data={{ "data-export-progress": "" }} />
-    <BarButton onClick={onCancel} data={{ "data-export-cancel": "" }}>
-      Cancel
-    </BarButton>
-    <p className="export-text">Keep this tab in front: browsers slow hidden tabs down.</p>
-  </div>
-);
+  );
+};
 
 /** A fact as a bar: its name at the left, what it is at the right. */
 const Fact: React.FC<{ label: string; children: React.ReactNode; data?: Record<`data-${string}`, string> }> = ({ label, children, data }) => (
@@ -186,6 +191,7 @@ export const ExportPanel: React.FC<{
   onRetry: () => void;
   onClose: () => void;
 }> = ({ state, ability, footage, engine, reel, long: firstLong, aspect, cropped, onStart, onBack, onRetry, onClose }) => {
+  const { ui, filterName, lengthWords, translateRuntime } = useI18n();
   const length = lengthOf(footage);
   const most = Math.min(EXPORT_MAX_SECONDS, length || EXPORT_MAX_SECONDS);
   const sizes = EXPORT_SIZES as readonly number[];
@@ -206,7 +212,7 @@ export const ExportPanel: React.FC<{
   const layers = [...engine, ...reel];
   const usable = ability?.ok === true;
   const closeButton = (
-    <button type="button" className="export-close" aria-label="Close the export" title="Close" data-export-close="" onClick={onClose} disabled={state.phase === "running"}>
+    <button type="button" className="export-close" aria-label={ui.closeExportAria} title={ui.close} data-export-close="" onClick={onClose} disabled={state.phase === "running"}>
       <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
         <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
       </svg>
@@ -214,17 +220,17 @@ export const ExportPanel: React.FC<{
   );
 
   return (
-    <section className="export" data-export={state.phase} aria-label="Export">
+    <section className="export" data-export={state.phase} aria-label={ui.export}>
       <header className="export-head">
-        <h2 className="export-title">{state.phase === "done" ? "Ready" : state.phase === "error" ? "The export stopped" : "Export"}</h2>
+        <h2 className="export-title">{state.phase === "done" ? ui.exportReady : state.phase === "error" ? ui.exportStopped : ui.export}</h2>
         {closeButton}
       </header>
 
       {state.phase === "setup" ? (
         <>
-          <Fact label="File">MP4 · {FPS_OUT} fps</Fact>
+          <Fact label={ui.fileFactLabel}>{ui.mp4Fps(FPS_OUT)}</Fact>
           <Dropdown
-            label="Size"
+            label={ui.sizeLabel}
             value={String(long)}
             choices={sizes.map((l) => {
               const s = exportSize(l, aspect);
@@ -234,7 +240,7 @@ export const ExportPanel: React.FC<{
             data={{ "data-export-size": String(long) }}
           />
           <Stretch
-            label="Stretch"
+            label={ui.stretchLabel}
             length={length || most}
             from={from}
             to={to}
@@ -245,34 +251,36 @@ export const ExportPanel: React.FC<{
             onChange={(f, t) => setSpan({ key, from: f, to: t })}
             data={{ "data-export-stretch": "" }}
           />
-          {length > EXPORT_MAX_SECONDS ? <p className="export-limit">At most {lengthWords(EXPORT_MAX_SECONDS)} in one file</p> : null}
-          <Fact label="Length" data={{ "data-export-length": String(frames) }}>
-            {(frames / FPS_OUT).toFixed(1)} s · {frames} frames
+          {length > EXPORT_MAX_SECONDS ? <p className="export-limit">{ui.maxLimitNote(lengthWords(EXPORT_MAX_SECONDS))}</p> : null}
+          <Fact label={ui.lengthLabel} data={{ "data-export-length": String(frames) }}>
+            {ui.lengthValue((frames / FPS_OUT).toFixed(1), frames)}
           </Fact>
           {cropped ? (
             <p className="export-text" data-export-whole="">
-              The file holds the whole picture, not only the part in view.
+              {ui.exportWholePicture}
             </p>
           ) : null}
-          {hasSound ? <Switch label="Sound" on={sound} onChange={setSound} data={{ "data-export-sound": sound ? "on" : "off" }} /> : null}
+          {hasSound ? <Switch label={ui.soundLabel} on={sound} onChange={setSound} data={{ "data-export-sound": sound ? "on" : "off" }} /> : null}
           <div className="export-layers" data-export-layers="">
-            <span className="export-layers-label">Layers</span>
-            <span className="export-layers-list">{layers.length ? layers.map((l) => `${l.effect.id} ${l.effect.name}`).join(" · ") : "None: the footage as it is"}</span>
+            <span className="export-layers-label">{ui.exportLayersLabel}</span>
+            <span className="export-layers-list">
+              {layers.length ? layers.map((l) => `${l.effect.id} ${filterName(l.effect.id, l.effect.name)}`).join(" · ") : ui.exportLayersNone}
+            </span>
           </div>
-          <p className="export-text">Rendered on this device, frame by frame. It can take longer than the clip lasts: keep this tab open.</p>
+          <p className="export-text">{ui.exportDeviceNote}</p>
           <BarButton
             primary
             disabled={!usable}
             onClick={() => onStart({ footage, engine, reel, width: size.width, height: size.height, from, to, sound: hasSound && sound })}
             data={{ "data-export-start": "" }}
           >
-            Render
+            {ui.render}
           </BarButton>
           {ability === null ? (
-            <p className="export-text">Getting ready…</p>
+            <p className="export-text">{ui.gettingReady}</p>
           ) : ability.ok ? null : (
             <p className="export-text export-why" data-export-why="">
-              {ability.why}
+              {translateRuntime(ability.why)}
             </p>
           )}
         </>
@@ -280,13 +288,13 @@ export const ExportPanel: React.FC<{
 
       {state.phase === "running" ? (
         <>
-          <Fact label="Size">
+          <Fact label={ui.sizeLabel}>
             {state.job.width} × {state.job.height}
           </Fact>
-          <Fact label="Length" data={{ "data-export-length": String(state.progress.frames) }}>
-            {(state.progress.frames / FPS_OUT).toFixed(1)} s · {state.progress.frames} frames
+          <Fact label={ui.lengthLabel} data={{ "data-export-length": String(state.progress.frames) }}>
+            {ui.lengthValue((state.progress.frames / FPS_OUT).toFixed(1), state.progress.frames)}
           </Fact>
-          <p className="export-text">The file is being made in the picture's place. Editing comes back when it is done or cancelled.</p>
+          <p className="export-text">{ui.exportRunningNote}</p>
         </>
       ) : null}
 
@@ -296,29 +304,29 @@ export const ExportPanel: React.FC<{
             {state.result.name}
           </p>
           <div className="export-facts" data-export-facts="">
-            {state.result.width} × {state.result.height} · {(state.result.frames / FPS_OUT).toFixed(1)} s · {bytesWords(state.result.blob.size)} · {state.result.sound ? "with sound" : "no sound"}
+            {state.result.width} × {state.result.height} · {(state.result.frames / FPS_OUT).toFixed(1)} s · {bytesWords(state.result.blob.size)} · {state.result.sound ? ui.withSound : ui.noSound}
           </div>
           <a className="bar bar-button is-primary" href={state.url} download={state.result.name} data-export-download="">
-            Download
+            {ui.download}
           </a>
           <BarButton onClick={onBack} data={{ "data-export-back": "" }}>
-            Back to editing
+            {ui.backToEditing}
           </BarButton>
-          {state.result.note ? <p className="export-text">{state.result.note}</p> : null}
+          {state.result.note ? <p className="export-text">{translateRuntime(state.result.note)}</p> : null}
         </>
       ) : null}
 
       {state.phase === "error" ? (
         <>
           <p className="export-text export-error" data-export-error="">
-            {state.message}
+            {translateRuntime(state.message)}
           </p>
           <div className="bar-pair">
             <BarButton primary onClick={onRetry} data={{ "data-export-retry": "" }}>
-              Try again
+              {ui.tryAgain}
             </BarButton>
             <BarButton onClick={onBack} data={{ "data-export-back": "" }}>
-              Back to editing
+              {ui.backToEditing}
             </BarButton>
           </div>
         </>
@@ -326,11 +334,11 @@ export const ExportPanel: React.FC<{
 
       {/* the encoder's licence notice (the build strips the comments that carry it) */}
       <p className="export-text export-credit" data-export-credit="">
-        Video encoding by{" "}
+        {ui.encodingCreditBefore}
         <a className="export-link" href="https://github.com/Vanilagy/mediabunny" target="_blank" rel="noopener noreferrer">
           Mediabunny
-        </a>{" "}
-        (MPL-2.0).
+        </a>
+        {ui.encodingCreditAfter}
       </p>
     </section>
   );

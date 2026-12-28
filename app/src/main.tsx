@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 import * as engineSide from "./engine";
 import { FOOTAGE, footageById } from "./footage";
+import { I18nProvider, LANGS, useI18n, type I18n, type Lang } from "./i18n";
 import * as reelSide from "./reel";
 import { Cassette } from "./shell/cassette";
 import { BarButton, cls, Dropdown, Slider, Switch, keyboardFocus } from "./shell/controls";
@@ -83,14 +84,13 @@ const writeHash = (h: string) => {
 
 /** Whether an address asks for the visitor's video (which a new page does not have). */
 const asksForUpload = (hash: string) => /[?&]footage=upload(&|$)/.test(hash);
-const NOT_KEPT: Said = { head: "Your video is not kept after a reload", text: "Add it again with Upload, or drop it on the page." };
 
-const firstScreen = (): { screen: S.Screen; said: Said } => {
+const firstScreen = (i18n: I18n): { screen: S.Screen; said: Said } => {
   const hash = window.location.hash;
   const parsed = S.parseAddress(CAT, hash);
-  const lost = asksForUpload(hash) ? NOT_KEPT : null;
+  const lost: Said | null = asksForUpload(hash) ? { head: i18n.ui.notKeptHead, text: i18n.ui.notKeptText } : null;
   if (parsed) {
-    const why = parsed.whys.map((w) => S.explain(CAT, w, parsed.screen.ids)).join(" ");
+    const why = parsed.whys.map((w) => i18n.explainWhy(CAT, w, parsed.screen.ids)).join(" ");
     return { screen: parsed.screen, said: lost ?? (why ? { text: why } : {}) };
   }
   const empty: S.Screen = { ids: [], selected: null, params: {}, footage: S.fitFootage(CAT, [], FOOTAGE[0]?.id) };
@@ -99,7 +99,7 @@ const firstScreen = (): { screen: S.Screen; said: Said } => {
   const named = hash.replace(/^#/, "").trim() !== "";
   return {
     screen: first ? { ...empty, ids: [first.id], selected: first.id, footage: S.fitFootage(CAT, [first.id], first.footage) } : empty,
-    said: named && first ? { text: `The address names no filter this page has: ${first.id} is shown.` } : {},
+    said: named && first ? { text: i18n.ui.unknownAddress(first.id) } : {},
   };
 };
 
@@ -143,7 +143,11 @@ const storedView = (): ViewMode => {
 };
 
 const App: React.FC = () => {
-  const [boot] = useState(firstScreen);
+  const i18n = useI18n();
+  const i18nRef = useRef(i18n);
+  i18nRef.current = i18n;
+  const { ui, lang, setLang, filterName, filterAbout, filterNote, groupName, paramLabel, optionLabel, paramHint } = i18n;
+  const [boot] = useState(() => firstScreen(i18n));
   const [screen, setScreen] = useState<S.Screen>(boot.screen);
   /** What is on screen, known at once (before React has drawn it): a key pressed again moves on from here. */
   const cur = useRef(screen);
@@ -216,7 +220,7 @@ const App: React.FC = () => {
    * when the address does not change, as it must be for a new video.)
    */
   const land = (next: S.Screen, said: string[] = [], tell = true): string | null => {
-    const why = S.standInWhy(CAT, next.ids, chosen.current);
+    const why = i18nRef.current.standInWhyText(CAT, next.ids, chosen.current);
     const fresh = why !== null && why !== away.current;
     away.current = why;
     if (tell) {
@@ -271,15 +275,15 @@ const App: React.FC = () => {
       const now = S.writeAddress(CAT, cur.current);
       if (!parsed) return writeHash(now);
       const next: S.Screen = { ...parsed.screen, params: { ...cur.current.params, ...parsed.screen.params } };
-      if (asksForUpload(hash) && !CAT.footageById.has(S.UPLOAD)) say(NOT_KEPT);
-      else if (parsed.whys.length) say(parsed.whys.map((w) => S.explain(CAT, w, next.ids)).join(" "));
+      if (asksForUpload(hash) && !CAT.footageById.has(S.UPLOAD)) say({ head: i18nRef.current.ui.notKeptHead, text: i18nRef.current.ui.notKeptText });
+      else if (parsed.whys.length) say(parsed.whys.map((w) => i18nRef.current.explainWhy(CAT, w, next.ids)).join(" "));
       // the same thing written another way (#a13 for #A13): only the address is put right
       if (S.writeAddress(CAT, next) === now) return writeHash(now);
       // a link opens as it always did, on the footage it names (or its stack's own): that is the
       // visitor's footage from now on, unless the stack has a picture of its own
       if (S.footageKinds(CAT, next.ids)) choose(next.footage);
       // (a link to a picture of its own says nothing of the visitor's footage: they followed it)
-      away.current = S.standInWhy(CAT, next.ids, chosen.current);
+      away.current = i18nRef.current.standInWhyText(CAT, next.ids, chosen.current);
       if (standing.current) say("");
       commit(next);
     };
@@ -304,14 +308,14 @@ const App: React.FC = () => {
     const c = cur.current;
     const r = S.insert(CAT, c.ids, id, at);
     if (r.at < 0) {
-      if (r.why) say(S.explain(CAT, r.why, r.ids));
+      if (r.why) say(i18nRef.current.explainWhy(CAT, r.why, r.ids));
       return;
     }
-    land({ ...c, ids: r.ids, selected: r.id }, r.why ? [S.explain(CAT, r.why, r.ids)] : []);
+    land({ ...c, ids: r.ids, selected: r.id }, r.why ? [i18nRef.current.explainWhy(CAT, r.why, r.ids)] : []);
     // told once, the first time a click adds rather than shows
     if (byClick && r.changed && !r.why && !toldClick.current) {
       toldClick.current = true;
-      say({ head: "Added to the layers", text: `With ${CLICK_ADDS} or more applied, a click on a filter adds it, as + does. Clear the layers to look through them one at a time.` });
+      say({ head: i18nRef.current.ui.addedToLayersHead, text: i18nRef.current.ui.addedToLayersText(CLICK_ADDS) });
     }
   }, []);
   /**
@@ -332,7 +336,7 @@ const App: React.FC = () => {
   const moveLayer = useCallback((id: string, at: number) => {
     const c = cur.current;
     const r = S.move(CAT, c.ids, id, at);
-    const said = r.why ? [S.explain(CAT, r.why, r.ids)] : [];
+    const said = r.why ? [i18nRef.current.explainWhy(CAT, r.why, r.ids)] : [];
     if (r.changed || c.selected !== r.id) land({ ...c, ids: r.ids, selected: r.id }, said);
     else if (said.length) say(said[0]);
   }, []);
@@ -388,8 +392,14 @@ const App: React.FC = () => {
 
   // ------------------------------------------------------------------------------------ the list
   const q = filter.trim().toLowerCase();
-  // (what a visitor can read of a filter: its id, name, group and description)
-  const visible = useMemo(() => (q ? EFFECTS.filter((e) => `${e.id} ${e.name} ${e.group} ${e.about}`.toLowerCase().includes(q)) : EFFECTS), [q]);
+  // (what a visitor can read of a filter: its id, original & localized name, group and description)
+  const visible = useMemo(
+    () =>
+      q
+        ? EFFECTS.filter((e) => `${e.id} ${e.name} ${e.group} ${e.about} ${filterName(e.id, e.name)} ${groupName(e.id[0], e.group)} ${filterAbout(e.id, e.about)}`.toLowerCase().includes(q))
+        : EFFECTS,
+    [q, lang],
+  );
 
   // Up and down move through the list (as a click on a row does, while fewer than CLICK_ADDS layers
   // are applied; with more they only move the focus, since a click there would add) while the focus
@@ -476,21 +486,35 @@ const App: React.FC = () => {
   const choices = S.footageChoices(CAT, screen.ids);
   const allowedKey = choices.map((f) => f.id).join();
   const allowed = useMemo(() => new Set(choices.map((f) => f.id)), [allowedKey]);
-  const noFootage = choices.length ? "" : S.noFootageWhy(CAT, screen.ids) === "own" ? "This filter draws its own picture." : "No footage suits these filters together.";
+  const noFootage = choices.length ? "" : S.noFootageWhy(CAT, screen.ids) === "own" ? ui.noFootageOwn : ui.noFootageNone;
   const settings = selected ? S.settingsOf(selected, screen.params[selected.id]) : {};
   const order = S.visualOrder(screen.ids);
   const at = selected ? order.indexOf(selected.id) : -1;
 
+  const currentLang = LANGS.find((l) => l.id === lang) ?? LANGS[0];
+  const langPicker = (
+    <Dropdown
+      className="lang-dropdown"
+      label={ui.language}
+      value={lang}
+      displayValue={phone ? currentLang.short : currentLang.label}
+      choices={LANGS.map((l) => ({ value: l.id, label: l.label }))}
+      onChange={(v) => setLang(v as Lang)}
+      title={ui.languageTitle}
+      data={{ "data-lang-picker": lang }}
+    />
+  );
+
   const qualityPicker = (
     <Dropdown
-      label="Quality"
+      label={ui.quality}
       value={quality}
       choices={[
-        ...S.QUALITIES.map((q) => ({ value: q.id, label: S.qualityLabel(q) })),
-        ...(quality === "custom" ? [{ value: "custom", label: `Custom (${window.location.search.slice(1)})`, disabled: true }] : []),
+        ...S.QUALITIES.map((q) => ({ value: q.id, label: i18n.qualityLabel(q) })),
+        ...(quality === "custom" ? [{ value: "custom", label: ui.qualityCustom(window.location.search.slice(1)), disabled: true }] : []),
       ]}
       onChange={(v) => setQuality(applyQuality(v as S.QualityId))}
-      title="How large the picture is drawn while you work"
+      title={ui.qualityTitle}
       disabled={running}
       data={{ "data-quality": quality }}
     />
@@ -499,12 +523,16 @@ const App: React.FC = () => {
   /** Who made the site: one line at the foot of the left column (on a phone, the foot of the page). */
   const credit = (
     <div className="panel panel-credit" data-credit="">
-      <span className="credit-by">Created by</span>{" "}
+      <span className="credit-by">{ui.createdBy}</span>{" "}
       <a className="credit-link" href="https://x.com/dmitrykurash" target="_blank" rel="noopener noreferrer" aria-label="Dmitry Kurash on X">
         @dmitrykurash
       </a>
     </div>
   );
+
+  const selectedName = selected ? filterName(selected.id, selected.name) : "";
+  const selectedAbout = selected ? filterAbout(selected.id, selected.about) : "";
+  const selectedNote = selected ? filterNote(selected.id, selected.note) : undefined;
 
   const settingsPart = selected ? (
     <section className="settings" data-controls={selected.id}>
@@ -512,19 +540,19 @@ const App: React.FC = () => {
       <header className="settings-head">
         <h2 className="settings-title">
           <span className="settings-id">{selected.id}</span>
-          <span className="settings-name" title={selected.name}>
-            {selected.name}
+          <span className="settings-name" title={selectedName}>
+            {selectedName}
           </span>
         </h2>
         <div className="settings-actions">
-          <button type="button" className="icon-button" aria-label="Apply it earlier" title="Earlier in the layers" data-nudge="-1" disabled={at <= 0} onClick={() => nudge(selected.id, -1)}>
+          <button type="button" className="icon-button" aria-label={ui.applyEarlierAria} title={ui.applyEarlierTitle} data-nudge="-1" disabled={at <= 0} onClick={() => nudge(selected.id, -1)}>
             <Arrow left />
           </button>
           <button
             type="button"
             className="icon-button"
-            aria-label="Apply it later"
-            title="Later in the layers"
+            aria-label={ui.applyLaterAria}
+            title={ui.applyLaterTitle}
             data-nudge="1"
             disabled={at < 0 || at >= order.length - 1}
             onClick={() => nudge(selected.id, 1)}
@@ -532,25 +560,31 @@ const App: React.FC = () => {
             <Arrow />
           </button>
           <button type="button" className="text-button settings-remove" data-settings-remove="" onClick={() => removeLayer(selected.id)}>
-            Remove
+            {ui.remove}
           </button>
         </div>
       </header>
       {selected.params.map((p) => (
-        <Control key={`${selected.id}:${p.key}`} p={p} value={settings[p.key] ?? p.value} onChange={(v) => setParam(selected.id, p.key, v)} />
+        <Control
+          key={`${selected.id}:${p.key}`}
+          p={p}
+          label={paramLabel(p.label)}
+          hint={paramHint(p.hint)}
+          optionLabel={optionLabel}
+          value={settings[p.key] ?? p.value}
+          onChange={(v) => setParam(selected.id, p.key, v)}
+        />
       ))}
-      {selected.params.length ? null : <p className="settings-none">Nothing to set</p>}
+      {selected.params.length ? null : <p className="settings-none">{ui.nothingToSet}</p>}
       <div className="about" data-about={selected.id}>
-        <p className="about-text">{selected.about}</p>
-        {selected.note ? <p className="about-note">{selected.note}</p> : null}
+        <p className="about-text">{selectedAbout}</p>
+        {selectedNote ? <p className="about-note">{selectedNote}</p> : null}
       </div>
     </section>
   ) : (
     <section className="settings settings-empty" data-controls="">
-      <h2 className="settings-title">No filters: the footage as it is</h2>
-      <p className="about-text">
-        {touch ? "Tap + beside a filter to add it to the layers." : "Click a filter to see it, or press + beside it to add it to the layers. Drag filters onto the layers to stack them."}
-      </p>
+      <h2 className="settings-title">{ui.noFiltersTitle}</h2>
+      <p className="about-text">{touch ? ui.noFiltersTouch : ui.noFiltersDesktop}</p>
     </section>
   );
 
@@ -562,12 +596,13 @@ const App: React.FC = () => {
           <div className="wordmark">VHS.PRODUCTIONS</div>
         </div>
         <div className="top-actions">
+          {langPicker}
           {phone ? null : qualityPicker}
-          <BarButton onClick={up.pick} disabled={running || up.reading} data={{ "data-upload": "" }} label="Upload a video" title="Choose a video file, or drop one anywhere on the page">
-            Upload
+          <BarButton onClick={up.pick} disabled={running || up.reading} data={{ "data-upload": "" }} label={ui.uploadLabel} title={ui.uploadTitle}>
+            {ui.upload}
           </BarButton>
           <BarButton primary pressed={exportOpen} onClick={toggleExport} disabled={running} data={{ "data-export-open": "" }}>
-            Export
+            {ui.export}
           </BarButton>
         </div>
       </header>
@@ -638,10 +673,10 @@ const App: React.FC = () => {
       </main>
 
       {phone && !exportOpen ? (
-        <nav className="tabs" role="tablist" aria-label="Panels" data-tabs="">
+        <nav className="tabs" role="tablist" aria-label={ui.panelsLabel} data-tabs="">
           {(["footage", "filters", "settings"] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className={cls("tab", tab === t && "is-on")} data-tab-button={t} onClick={() => setTab(t)}>
-              {t}
+              {ui.tabs[t]}
             </button>
           ))}
         </nav>
@@ -700,20 +735,27 @@ const Arrow: React.FC<{ left?: boolean }> = ({ left }) => (
 );
 
 /** One parameter of the selected filter: a slider, a dropdown or a switch. */
-const Control: React.FC<{ p: EffectMeta["params"][number]; value: Params[string]; onChange: (v: Params[string]) => void }> = ({ p, value, onChange }) => {
-  if (p.type === "toggle") return <Switch label={p.label} on={Boolean(value)} onChange={onChange} title={p.hint} data={{ "data-param": p.key, "data-kind": "toggle" }} />;
+const Control: React.FC<{
+  p: EffectMeta["params"][number];
+  label: string;
+  hint?: string;
+  optionLabel: (label: string) => string;
+  value: Params[string];
+  onChange: (v: Params[string]) => void;
+}> = ({ p, label, hint, optionLabel, value, onChange }) => {
+  if (p.type === "toggle") return <Switch label={label} on={Boolean(value)} onChange={onChange} title={hint} data={{ "data-param": p.key, "data-kind": "toggle" }} />;
   if (p.type === "select")
     return (
       <Dropdown
-        label={p.label}
+        label={label}
         value={String(value)}
-        choices={p.options.map((o) => ({ value: o.value, label: o.label }))}
+        choices={p.options.map((o) => ({ value: o.value, label: optionLabel(o.label) }))}
         onChange={onChange}
-        title={p.hint}
+        title={hint}
         data={{ "data-param": p.key, "data-kind": "select" }}
       />
     );
-  return <Slider p={p} value={Number(value)} onChange={onChange} />;
+  return <Slider p={p} label={label} hint={hint} value={Number(value)} onChange={onChange} />;
 };
 
 /**
@@ -750,4 +792,9 @@ const aspectOf = (side: Side, layers: Layer[], footage: FootageDef) => {
 };
 
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+if (root)
+  createRoot(root).render(
+    <I18nProvider>
+      <App />
+    </I18nProvider>,
+  );

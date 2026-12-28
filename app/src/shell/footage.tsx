@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useI18n } from "../i18n";
 import type { FootageDef } from "../types";
 import { cls } from "./controls";
 
@@ -52,6 +53,7 @@ export const FootagePicker: React.FC<{
   /** Uploading is not possible now (an export runs). */
   blocked?: boolean;
 }> = ({ all, allowed, why, value, onChange, reading, onUpload, onRemove, folded, onFold, blocked }) => {
+  const { ui, footageLabel } = useI18n();
   const hasUpload = all.some((f) => f.kind === "upload");
   const usable = (f: FootageDef) => allowed.has(f.id);
   const current = all.find((f) => f.id === value && usable(f));
@@ -103,10 +105,10 @@ export const FootagePicker: React.FC<{
     <div className="footage" data-footage={value}>
       <div className="footage-head">
         <span className="footage-label" id="footage-label">
-          Footage
+          {ui.footage}
         </span>
         <button type="button" className={cls("footage-fold", !folded && "is-open")} aria-expanded={!folded} data-footage-fold={folded ? "folded" : "open"} onClick={() => onFold(!folded)}>
-          <span>{folded ? `All ${cells}` : "Fewer"}</span>
+          <span>{folded ? ui.allCount(cells) : ui.fewer}</span>
           <Chevron />
         </button>
       </div>
@@ -123,11 +125,11 @@ export const FootagePicker: React.FC<{
             data-upload-tile=""
             disabled={blocked || reading}
             onClick={onUpload}
-            aria-label={reading ? "Reading your video" : "Upload a video"}
-            title="Choose a video file, or drop one anywhere on the page"
+            aria-label={reading ? ui.readingVideoAria : ui.uploadLabel}
+            title={ui.uploadTitle}
           >
             {reading ? null : <Plus />}
-            <span className="footage-upload-text">{reading ? "Reading…" : "Upload"}</span>
+            <span className="footage-upload-text">{reading ? ui.readingEllipsis : ui.upload}</span>
           </button>
         ) : null}
         {all.map((f) => {
@@ -135,6 +137,8 @@ export const FootagePicker: React.FC<{
             <Tile
               key={f.id}
               f={f}
+              label={footageLabel(f.id, f.label)}
+              disabledTitle={ui.footageDisabledTitle}
               on={f.id === value && usable(f)}
               disabled={!usable(f)}
               hidden={!visible(f)}
@@ -149,27 +153,29 @@ export const FootagePicker: React.FC<{
           return (
             <div key={f.id} className={cls("footage-cell", !visible(f) && "is-hidden")}>
               {tile}
-              <button type="button" className="footage-remove" aria-label="Remove your video" title="Remove your video" data-upload-remove="" disabled={blocked} onClick={onRemove}>
+              <button type="button" className="footage-remove" aria-label={ui.removeVideoAria} title={ui.removeVideoAria} data-upload-remove="" disabled={blocked} onClick={onRemove}>
                 <Cross />
               </button>
             </div>
           );
         })}
       </div>
-      <p className="footage-note">Your video never leaves this device: nothing is uploaded anywhere.</p>
+      <p className="footage-note">{ui.footagePrivacy}</p>
     </div>
   );
 };
 
 const Tile: React.FC<{
   f: FootageDef;
+  label: string;
+  disabledTitle: string;
   on: boolean;
   disabled: boolean;
   hidden: boolean;
   tabbable: boolean;
   onChoose: () => void;
   onArrow: (from: HTMLElement, key: string) => void;
-}> = ({ f, on, disabled, hidden, tabbable, onChoose, onArrow }) => {
+}> = ({ f, label, disabledTitle, on, disabled, hidden, tabbable, onChoose, onArrow }) => {
   /** The picture: coming, come, or not to be had. */
   const [state, setState] = useState<"coming" | "here" | "failed">("coming");
   const src = f.kind === "upload" ? (f.upload?.url ?? "") : `thumbs/${f.id}.jpg`;
@@ -181,8 +187,8 @@ const Tile: React.FC<{
       aria-checked={on}
       aria-disabled={disabled || undefined}
       tabIndex={tabbable && !disabled && !hidden ? 0 : -1}
-      aria-label={f.label}
-      title={disabled ? "The applied filters cannot use this footage" : undefined}
+      aria-label={label}
+      title={disabled ? disabledTitle : undefined}
       data-footage-option={f.id}
       onClick={onChoose}
       onKeyDown={(e) => {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { bufferedShare } from "../buffered";
 import { footageUrl } from "../footage";
+import { useI18n } from "../i18n";
 import type { FootageDef, Layer, LivePicture, Side, ViewStatus } from "../types";
 import { cls } from "./controls";
 
@@ -91,6 +92,7 @@ const RING = 2 * Math.PI * RING_R;
  * and buttons.
  */
 const Loader: React.FC<{ active: boolean; share?: number; load: string }> = ({ active, share, load }) => {
+  const { ui } = useI18n();
   const [phase, setPhase] = useState<"off" | "on" | "leaving">("off");
   /** The best share told in this load, and whether the last drawing was of a load. */
   const kept = useRef<{ load: string; best?: number; was: boolean }>({ load, was: false });
@@ -123,7 +125,7 @@ const Loader: React.FC<{ active: boolean; share?: number; load: string }> = ({ a
       className={cls("stage-loader", phase === "leaving" && "is-leaving", !known && "is-unknown")}
       data-loader={phase}
       role="progressbar"
-      aria-label="Loading the footage"
+      aria-label={ui.loadingFootageAria}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={known ? Math.round(best * 100) : undefined}
@@ -149,6 +151,7 @@ const Loader: React.FC<{ active: boolean; share?: number; load: string }> = ({ a
  * (with the address it heard it for), so the effect does not cover a failure with "loading".
  */
 const Untreated: React.FC<{ footage: FootageDef; playing: boolean; onStatus: (s: ViewStatus) => void }> = ({ footage, playing, onStatus }) => {
+  const { ui } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const [frame, setFrame] = useState(0);
@@ -156,7 +159,7 @@ const Untreated: React.FC<{ footage: FootageDef; playing: boolean; onStatus: (s:
   live.current = { playing, onStatus };
   /** The last load or error the element heard, and for which address. */
   const heard = useRef<{ src: string | null; ok: boolean } | null>(null);
-  const failure = footage.kind === "upload" ? "Your video could not be played here." : "This footage could not be loaded.";
+  const failure = footage.kind === "upload" ? ui.untreatedUploadError : ui.untreatedSampleError;
   /** Played as a video: a reel shot or the visitor's video. */
   const moving = footage.kind === "reel" || footage.kind === "upload";
 
@@ -308,6 +311,7 @@ export const Stage: React.FC<{
   /** A visitor's video is being read (upload.tsx): the loader shows, its share not known. */
   reading?: boolean;
 }> = ({ engine, reel, engineLayers, reelLayers, footage, playing, onPlay, mount, taking, onOver, onDrop, dropped, accepts, exporting, aspect: asked, view, onView, onCropped, reading = false }) => {
+  const { ui, translateRuntime } = useI18n();
   const off = Boolean(exporting);
   const hasEngine = !off && engineLayers.length > 0;
   const hasReel = !off && reelLayers.length > 0;
@@ -447,7 +451,7 @@ export const Stage: React.FC<{
   // while it loads: the loader says that), paused; with nothing to say it is not drawn (the corner is
   // held at the right, so the button beside it does not move when it comes and goes)
   const rate = playing && !loading && !failure;
-  const status = [rate && fps !== undefined ? `${fps.toFixed(0)} fps` : "", rate && ms !== undefined ? `${showMs(ms)} ms a frame` : "", playing ? "" : "paused"].filter(Boolean);
+  const status = [rate && fps !== undefined ? ui.fpsUnit(fps.toFixed(0)) : "", rate && ms !== undefined ? ui.msPerFrame(showMs(ms)) : "", playing ? "" : ui.paused].filter(Boolean);
 
   return (
     <div
@@ -504,26 +508,26 @@ export const Stage: React.FC<{
           <Loader active={loaderOn} share={reading ? undefined : progress} load={load} />
           {failure ? (
             <pre className="stage-error" data-error="">
-              {failure}
+              {translateRuntime(failure)}
             </pre>
           ) : notice ? (
             <div className="stage-notice" data-notice="">
-              {notice}
+              {translateRuntime(notice)}
             </div>
           ) : null}
           <button
             type="button"
             className="stage-button stage-play"
             data-play={playing ? "playing" : "paused"}
-            aria-label={playing ? "Pause" : "Play"}
-            title={playing ? "Pause (Space)" : "Play (Space)"}
+            aria-label={playing ? ui.pause : ui.play}
+            title={playing ? ui.pauseTitle : ui.playTitle}
             onClick={onPlay}
           >
             <PlayIcon />
           </button>
           <div className="stage-corner">
             {status.length ? (
-              <div className="stage-status" data-status="" title={rate && ms !== undefined ? "The frame rate, and the time from starting a frame to the graphics card having finished it" : undefined}>
+              <div className="stage-status" data-status="" title={rate && ms !== undefined ? ui.stageStatusTitle : undefined}>
                 {status.map((s, i) => (
                   <React.Fragment key={s}>
                     {i ? <span aria-hidden="true"> · </span> : null}
@@ -537,8 +541,8 @@ export const Stage: React.FC<{
                 type="button"
                 className="stage-button"
                 data-fit={mode}
-                aria-label={mode === "fill" ? "Fit the whole picture" : "Fill the space"}
-                title={mode === "fill" ? "Fit the whole picture" : "Fill the space"}
+                aria-label={mode === "fill" ? ui.fitPicture : ui.fillSpace}
+                title={mode === "fill" ? ui.fitPicture : ui.fillSpace}
                 onClick={() => {
                   // where the frame is drawn now, for the change to start from (none with reduced motion: at once)
                   const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -554,7 +558,7 @@ export const Stage: React.FC<{
       )}
       {over ? (
         <div className="stage-drop" aria-hidden="true">
-          <span className="stage-chip">Drop to apply</span>
+          <span className="stage-chip">{ui.dropToApply}</span>
         </div>
       ) : null}
     </div>
