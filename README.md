@@ -6,8 +6,8 @@
 
 **在线体验：[observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**。上传本地视频、自由堆叠滤镜、保存自定义预设并导出 MP4。全流程纯本地浏览器渲染，视频不会上传到任何服务器。
 
-- **维护与增强**：观测者（[@Observer-L](https://github.com/Observer-L)） · 主页：[observer-l.github.io](https://observer-l.github.io)
-- **原项目作者**：[@dmitrykurash](https://x.com/dmitrykurash) · 上游仓库：[dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions) · 原版演示：[vhs.productions](https://www.vhs.productions)
+- **维护与增强**：[@Observer-L](https://github.com/Observer-L)
+- **原项目作者**：[@dmitrykurash](https://x.com/dmitrykurash) 
 
 ![编辑器界面：左侧为已应用的滤镜图层栈、自定义预设面板与全部 69 款滤镜库，中间为实时预览画面，右侧为示例素材与当前滤镜参数控制](docs/images/editor.jpg)
 
