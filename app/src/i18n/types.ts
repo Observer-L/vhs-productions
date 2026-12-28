@@ -54,6 +54,36 @@ export type UiStrings = {
   tapHint: string;
   alreadyAppliedDrop: (name: string) => string;
 
+  // saved presets panel
+  presetsAria: string;
+  presets: string;
+  presetToggleAria: string;
+  presetSave: string;
+  presetSaveTitle: string;
+  presetSaveEmptyTitle: string;
+  presetOverwriteShort: string;
+  presetOverwriteTitle: (name: string) => string;
+  presetCancel: string;
+  presetNamePlaceholder: string;
+  presetNameAria: string;
+  presetImportTitle: string;
+  presetExportTitle: string;
+  presetDeleteAria: (name: string) => string;
+  presetConfirmDelete: string;
+  presetConfirmDeleteAria: (name: string) => string;
+  presetsEmpty: string;
+  presetSavedHead: (name: string) => string;
+  presetUpdatedHead: (name: string) => string;
+  presetAppliedHead: (name: string) => string;
+  presetDeletedHead: (name: string) => string;
+  presetExportedHead: (count: number) => string;
+  presetImportedHead: (added: number, updated: number) => string;
+  presetImportFailedHead: string;
+  presetImportInvalidJson: string;
+  presetImportEmpty: string;
+  presetStorageFailedHead: string;
+  presetStorageFailedText: string;
+
   // filter library
   filters: string;
   filterCountMatch: (shown: number, all: number) => string;

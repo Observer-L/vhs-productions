@@ -4,6 +4,20 @@ import { createRoot } from "react-dom/client";
 import * as engineSide from "./engine";
 import { FOOTAGE, footageById } from "./footage";
 import { I18nProvider, LANGS, useI18n, type I18n, type Lang } from "./i18n";
+import {
+  defaultPresetName,
+  deletePreset,
+  loadPresets,
+  matchesPreset,
+  mergeImportedPresets,
+  parsePresetImport,
+  presetsExportFilename,
+  resolvePreset,
+  savePresetsStorage,
+  serializePresetsBundle,
+  upsertPreset,
+  type SavedPreset,
+} from "./presets";
 import * as reelSide from "./reel";
 import { Cassette } from "./shell/cassette";
 import { BarButton, cls, Dropdown, Slider, Switch, keyboardFocus } from "./shell/controls";
@@ -12,6 +26,7 @@ import { FootagePicker } from "./shell/footage";
 import { EffectList } from "./shell/list";
 import { PHONE, TOUCH, useMedia } from "./shell/media";
 import { LayersPanel, ROW_TYPE, type Drag } from "./shell/layers";
+import { PresetsPanel } from "./shell/presets";
 import { Stage, type ViewMode } from "./shell/stage";
 import { DropOverlay, useUpload, type Said } from "./shell/upload";
 import * as S from "./stack";
@@ -179,6 +194,9 @@ const App: React.FC = () => {
   const [filter, setFilter] = useState("");
   const [drag, setDrag] = useState<Drag | null>(null);
   const [overPicture, setOverPicture] = useState(false);
+  const [presets, setPresets] = useState<SavedPreset[]>(() => loadPresets(CAT));
+  const presetsRef = useRef(presets);
+  presetsRef.current = presets;
   const [message, sayRaw] = useMessage(boot.said);
   /** Anything said takes the place of the footage's reason on the line. */
   const say = useCallback((s: Said | string, hold?: boolean) => {
@@ -372,6 +390,89 @@ const App: React.FC = () => {
     choose(fid);
     land(cur.current);
   };
+  const persistPresets = (next: SavedPreset[]) => {
+    presetsRef.current = next;
+    setPresets(next);
+    return savePresetsStorage(next);
+  };
+  const applyPreset = (preset: SavedPreset) => {
+    const c = cur.current;
+    const { ids, params, whys } = resolvePreset(CAT, preset);
+    if (!ids.length) return;
+    const nextParams: Record<string, Params> = { ...c.params, ...params };
+    const why = land({ ...c, ids, selected: ids[ids.length - 1] ?? null, params: nextParams }, [], false);
+    const notes = [...whys.map((w) => i18nRef.current.explainWhy(CAT, w, ids)), ...(why ? [why] : [])];
+    say({ head: i18nRef.current.ui.presetAppliedHead(preset.name), text: notes.length ? notes.join(" ") : undefined });
+    setPlaying(true);
+  };
+  const savePresetNew = (name: string): boolean => {
+    const c = cur.current;
+    const res = upsertPreset(CAT, presetsRef.current, { name, ids: c.ids, params: c.params });
+    if (!res) return false;
+    const ok = persistPresets(res.presets);
+    if (!ok) {
+      say({ head: i18nRef.current.ui.presetStorageFailedHead, text: i18nRef.current.ui.presetStorageFailedText });
+    } else {
+      say({ head: res.replaced ? i18nRef.current.ui.presetUpdatedHead(res.saved.name) : i18nRef.current.ui.presetSavedHead(res.saved.name) });
+    }
+    return true;
+  };
+  const overwritePreset = (preset: SavedPreset) => {
+    const c = cur.current;
+    const res = upsertPreset(CAT, presetsRef.current, { id: preset.id, name: preset.name, ids: c.ids, params: c.params });
+    if (!res) return;
+    const ok = persistPresets(res.presets);
+    if (!ok) say({ head: i18nRef.current.ui.presetStorageFailedHead, text: i18nRef.current.ui.presetStorageFailedText });
+    else say({ head: i18nRef.current.ui.presetUpdatedHead(res.saved.name) });
+  };
+  const removePreset = (preset: SavedPreset) => {
+    const next = deletePreset(presetsRef.current, preset.id);
+    persistPresets(next);
+    say({ head: i18nRef.current.ui.presetDeletedHead(preset.name) });
+  };
+  const exportPresets = () => {
+    const list = presetsRef.current;
+    if (!list.length) return;
+    const json = serializePresetsBundle(list);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = presetsExportFilename();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    say({ head: i18nRef.current.ui.presetExportedHead(list.length) });
+  };
+  const importPresets = (file: File) => {
+    file
+      .text()
+      .then((raw) => {
+        const parsed = parsePresetImport(CAT, raw);
+        if ("error" in parsed) {
+          say({
+            head: i18nRef.current.ui.presetImportFailedHead,
+            text: parsed.error === "invalid-json" ? i18nRef.current.ui.presetImportInvalidJson : i18nRef.current.ui.presetImportEmpty,
+          });
+          return;
+        }
+        const merged = mergeImportedPresets(presetsRef.current, parsed.items);
+        const ok = persistPresets(merged.presets);
+        if (!ok) {
+          say({ head: i18nRef.current.ui.presetStorageFailedHead, text: i18nRef.current.ui.presetStorageFailedText });
+          return;
+        }
+        say({ head: i18nRef.current.ui.presetImportedHead(merged.added, merged.updated) });
+      })
+      .catch(() => {
+        say({ head: i18nRef.current.ui.presetImportFailedHead, text: i18nRef.current.ui.presetImportInvalidJson });
+      });
+  };
+  const activePresetId = useMemo(
+    () => presets.find((pr) => matchesPreset(CAT, pr, screen.ids, screen.params))?.id ?? null,
+    [presets, screen.ids, screen.params],
+  );
   const reset = () => {
     const c = cur.current;
     // every layer at its defaults; the first screen's layers at the first screen's settings
@@ -627,6 +728,18 @@ const App: React.FC = () => {
           onAdd={add}
           onMove={moveLayer}
           onDrag={setDrag}
+        />
+        <PresetsPanel
+          presets={presets}
+          activeId={activePresetId}
+          canSave={screen.ids.length > 0}
+          defaultName={defaultPresetName(screen.ids)}
+          onApply={applyPreset}
+          onSaveNew={savePresetNew}
+          onOverwrite={overwritePreset}
+          onDelete={removePreset}
+          onExport={exportPresets}
+          onImport={importPresets}
         />
         <aside className="panel panel-list">
           <EffectList

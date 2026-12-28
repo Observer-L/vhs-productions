@@ -50,6 +50,40 @@ export const KO: LocalePack = {
     tapHint: "+ 를 눌러 필터 추가",
     alreadyAppliedDrop: (name) => `${name} 필터는 이미 적용되어 있습니다: 놓으면 해당 레이어가 선택됩니다.`,
 
+    presetsAria: "저장된 프리셋: 이 브라우저에 보관된 사용자 지정 필터 조합",
+    presets: "프리셋",
+    presetToggleAria: "저장된 프리셋 펼치기 또는 접기",
+    presetSave: "저장",
+    presetSaveTitle: "현재 레이어와 설정을 프리셋으로 저장",
+    presetSaveEmptyTitle: "프리셋을 저장하려면 필터를 하나 이상 추가하세요",
+    presetOverwriteShort: "덮어쓰기",
+    presetOverwriteTitle: (name) => `현재 레이어로 「${name}」 덮어쓰기`,
+    presetCancel: "취소",
+    presetNamePlaceholder: "프리셋 이름",
+    presetNameAria: "프리셋 이름",
+    presetImportTitle: "JSON 파일에서 프리셋 가져오기",
+    presetExportTitle: "저장된 프리셋을 JSON 파일로 내보내기",
+    presetDeleteAria: (name) => `「${name}」 삭제`,
+    presetConfirmDelete: "삭제?",
+    presetConfirmDeleteAria: (name) => `「${name}」 삭제 확인`,
+    presetsEmpty: "현재 필터 조합을 저장해 두고 다시 불러오거나 JSON 백업을 가져올 수 있습니다.",
+    presetSavedHead: (name) => `프리셋 저장됨 · ${name}`,
+    presetUpdatedHead: (name) => `프리셋 덮어씀 · ${name}`,
+    presetAppliedHead: (name) => `프리셋 적용됨 · ${name}`,
+    presetDeletedHead: (name) => `프리셋 삭제됨 · ${name}`,
+    presetExportedHead: (count) => `프리셋 ${count}개 내보냄`,
+    presetImportedHead: (added, updated) =>
+      updated > 0 && added > 0
+        ? `새 프리셋 ${added}개 가져옴, ${updated}개 덮어씀`
+        : updated > 0
+          ? `프리셋 ${updated}개 덮어씀`
+          : `프리셋 ${added}개 가져옴`,
+    presetImportFailedHead: "프리셋을 가져올 수 없습니다",
+    presetImportInvalidJson: "올바른 JSON 파일이 아닙니다.",
+    presetImportEmpty: "이 파일에서 사용할 수 있는 프리셋을 찾지 못했습니다.",
+    presetStorageFailedHead: "브라우저 저장소를 사용할 수 없습니다",
+    presetStorageFailedText: "현재 세션에서는 적용되지만 새로고침 후에는 유지되지 않습니다.",
+
     filters: "필터",
     filterCountMatch: (shown, all) => `${shown} / ${all}`,
     searchPlaceholder: "검색",

@@ -174,7 +174,8 @@ pre {
 .footage-why,
 .export-text,
 .export-file,
-.drop-text {
+.drop-text,
+.presets-empty {
   font-family: var(--sans);
   text-transform: none;
   letter-spacing: normal;
@@ -195,6 +196,7 @@ svg {
 /* scrollbars: a filled thumb, no track */
 .list,
 .layers-rows,
+.presets-rows,
 .panel-side,
 .dropdown-list,
 .stage-error {
@@ -1307,7 +1309,7 @@ html.is-sliding * {
 /* -------------------------------------------------------------------------- the layers (left, top) */
 .panel-layers {
   flex: 0 1 auto;
-  max-height: 40%;
+  max-height: 36%;
   transition: background-color var(--ease);
 }
 .panel-layers.is-armed {
@@ -1535,6 +1537,283 @@ html.is-sliding * {
   letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--text);
+}
+
+/* --------------------------------------------------------------------- saved presets (left, mid) */
+.panel-presets {
+  flex: 0 1 auto;
+  max-height: 28%;
+}
+.presets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex: none;
+  padding: 8px 10px 8px 10px;
+}
+.presets-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color var(--ease), color var(--ease);
+}
+.presets-toggle:hover {
+  background: var(--fill);
+}
+.presets-toggle:active {
+  background: var(--fill-hover);
+}
+.presets-toggle:focus-visible {
+  background: var(--fill-focus);
+}
+.presets-toggle.is-open .chevron {
+  transform: rotate(180deg);
+}
+.presets-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.presets-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--dim);
+  cursor: pointer;
+  transition: background-color var(--ease), color var(--ease);
+}
+.presets-icon-btn:hover {
+  background: var(--fill);
+  color: var(--text);
+}
+.presets-icon-btn:active {
+  background: var(--fill-hover);
+}
+.presets-icon-btn:focus-visible {
+  background: var(--fill-focus);
+  color: var(--text);
+}
+.presets-icon-btn:disabled,
+.presets-icon-btn:disabled:hover {
+  background: transparent;
+  color: var(--faint);
+  cursor: default;
+}
+.preset-form {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  flex: none;
+  padding: 0 10px 8px;
+}
+.preset-input {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-small);
+  font-family: var(--sans);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.preset-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-small);
+  background: var(--light);
+  color: var(--on-light);
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ease);
+}
+.preset-submit:hover {
+  background: var(--light-hover);
+}
+.preset-submit:active {
+  background: var(--light-press);
+}
+.preset-submit:focus-visible {
+  background: var(--light-focus);
+}
+.preset-submit:disabled,
+.preset-submit:disabled:hover {
+  background: var(--fill-hover);
+  color: var(--faint);
+  cursor: default;
+}
+.presets-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+.preset-row {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  height: 30px;
+  padding-right: 4px;
+  border-radius: var(--r-small);
+  background: var(--fill);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color var(--ease), color var(--ease);
+}
+.preset-row:hover {
+  background: var(--fill-hover);
+}
+.preset-row:active {
+  background: var(--fill-press);
+}
+.preset-row.is-selected {
+  background: var(--light);
+  color: var(--on-light);
+}
+.preset-row.is-selected:hover {
+  background: var(--light-hover);
+}
+.preset-row.is-selected:active {
+  background: var(--light-press);
+}
+.preset-row:has(> .preset-main:focus-visible) {
+  background: var(--fill-focus);
+}
+.preset-row.is-selected:has(> .preset-main:focus-visible) {
+  background: var(--light-focus);
+}
+.preset-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border-radius: var(--r-small);
+  cursor: pointer;
+  transition: background-color var(--ease);
+}
+.preset-main:focus-visible {
+  background: var(--fill-focus);
+}
+.preset-row.is-selected .preset-main:focus-visible {
+  background: var(--light-focus);
+}
+.preset-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--sans);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.preset-summary {
+  flex: none;
+  font-size: 9.5px;
+  color: var(--dim);
+}
+.preset-row.is-selected .preset-summary {
+  color: #5c5c5c;
+}
+.preset-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.preset-act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--ease), background-color var(--ease);
+}
+.preset-row:hover .preset-act,
+.preset-row.is-selected .preset-act,
+.preset-main:focus-visible + .preset-row-actions .preset-act,
+.preset-act:focus-visible {
+  opacity: 0.75;
+}
+.preset-act:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.14);
+}
+.preset-act:active {
+  background: rgba(255, 255, 255, 0.22);
+}
+.preset-row.is-selected .preset-act:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+.preset-row.is-selected .preset-act:active {
+  background: rgba(0, 0, 0, 0.18);
+}
+.preset-act:disabled,
+.preset-act:disabled:hover {
+  opacity: 0.25;
+  background: transparent;
+  cursor: default;
+}
+.preset-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #421714;
+  color: var(--red);
+  font-size: 9.5px;
+  cursor: pointer;
+  transition: background-color var(--ease);
+}
+.preset-confirm:hover {
+  background: #591e1a;
+}
+.preset-confirm:focus-visible {
+  background: #6b241f;
+}
+.presets-empty {
+  padding: 2px 4px 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--dim);
 }
 
 /* ------------------------------------------------------------------ the footage, from thumbnails */
@@ -2181,11 +2460,13 @@ html.is-sliding * {
     flex: none;
     overflow: visible;
   }
-  .panel-layers {
+  .panel-layers,
+  .panel-presets {
     max-height: none;
   }
   .list,
-  .layers-rows {
+  .layers-rows,
+  .presets-rows {
     overflow: visible;
   }
   .stack-message {
@@ -2241,6 +2522,31 @@ html.is-sliding * {
     height: 32px;
     border-radius: 8px;
     opacity: 0.75;
+  }
+  .preset-row {
+    height: 44px;
+  }
+  .preset-act {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    opacity: 0.75;
+  }
+  .preset-confirm {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+  }
+  .presets-toggle,
+  .presets-icon-btn {
+    height: 36px;
+  }
+  .presets-icon-btn {
+    width: 36px;
+  }
+  .preset-input,
+  .preset-submit {
+    height: 38px;
   }
   .stack-hint {
     min-height: 44px;

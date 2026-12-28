@@ -50,6 +50,40 @@ export const ZH: LocalePack = {
     tapHint: "点击 + 添加滤镜",
     alreadyAppliedDrop: (name) => `${name} 已在图层中：松开即可选中它。`,
 
+    presetsAria: "已保存预设：存储在当前浏览器中的自定义滤镜组合",
+    presets: "预设",
+    presetToggleAria: "展开或收起已保存预设",
+    presetSave: "保存",
+    presetSaveTitle: "将当前图层和参数保存为预设",
+    presetSaveEmptyTitle: "请先添加至少一个滤镜后再保存预设",
+    presetOverwriteShort: "覆盖",
+    presetOverwriteTitle: (name) => `用当前图层覆盖「${name}」`,
+    presetCancel: "取消",
+    presetNamePlaceholder: "输入预设名称",
+    presetNameAria: "预设名称",
+    presetImportTitle: "从 JSON 文件导入预设",
+    presetExportTitle: "导出已保存预设为 JSON 文件",
+    presetDeleteAria: (name) => `删除「${name}」`,
+    presetConfirmDelete: "确认删",
+    presetConfirmDeleteAria: (name) => `确认删除「${name}」`,
+    presetsEmpty: "点右上角「保存」记录当前滤镜组合，或导入 JSON 备份文件。",
+    presetSavedHead: (name) => `已保存预设 · ${name}`,
+    presetUpdatedHead: (name) => `已更新预设 · ${name}`,
+    presetAppliedHead: (name) => `已应用预设 · ${name}`,
+    presetDeletedHead: (name) => `已删除预设 · ${name}`,
+    presetExportedHead: (count) => `已导出 ${count} 个预设`,
+    presetImportedHead: (added, updated) =>
+      updated > 0 && added > 0
+        ? `已导入 ${added} 个新预设，覆盖 ${updated} 个`
+        : updated > 0
+          ? `已覆盖更新 ${updated} 个预设`
+          : `已导入 ${added} 个预设`,
+    presetImportFailedHead: "导入预设失败",
+    presetImportInvalidJson: "所选文件不是有效的 JSON 格式。",
+    presetImportEmpty: "文件中没有可识别的有效预设。",
+    presetStorageFailedHead: "浏览器本地存储不可用",
+    presetStorageFailedText: "预设已在当前页面生效，但刷新后无法持久保留。",
+
     filters: "滤镜库",
     filterCountMatch: (shown, all) => `${shown} / ${all}`,
     searchPlaceholder: "搜索滤镜",

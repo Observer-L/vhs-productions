@@ -46,6 +46,40 @@ export const EN_UI: UiStrings = {
   tapHint: "Tap + to add filters",
   alreadyAppliedDrop: (name) => `${name} is applied already: dropping it selects it.`,
 
+  presetsAria: "Saved presets: custom filter stacks stored in this browser",
+  presets: "Presets",
+  presetToggleAria: "Expand or collapse saved presets",
+  presetSave: "Save",
+  presetSaveTitle: "Save the current layers and settings as a preset",
+  presetSaveEmptyTitle: "Add at least one filter before saving a preset",
+  presetOverwriteShort: "Update",
+  presetOverwriteTitle: (name) => `Overwrite "${name}" with current layers`,
+  presetCancel: "Cancel",
+  presetNamePlaceholder: "Preset name",
+  presetNameAria: "Preset name",
+  presetImportTitle: "Import presets from a JSON file",
+  presetExportTitle: "Export saved presets to a JSON file",
+  presetDeleteAria: (name) => `Delete "${name}"`,
+  presetConfirmDelete: "Delete?",
+  presetConfirmDeleteAria: (name) => `Confirm deleting "${name}"`,
+  presetsEmpty: "Save the current layers to recall them later, or import a JSON backup.",
+  presetSavedHead: (name) => `Saved preset · ${name}`,
+  presetUpdatedHead: (name) => `Updated preset · ${name}`,
+  presetAppliedHead: (name) => `Preset applied · ${name}`,
+  presetDeletedHead: (name) => `Deleted preset · ${name}`,
+  presetExportedHead: (count) => `Exported ${count} ${count === 1 ? "preset" : "presets"}`,
+  presetImportedHead: (added, updated) =>
+    updated > 0 && added > 0
+      ? `Imported ${added} new, updated ${updated}`
+      : updated > 0
+        ? `Updated ${updated} ${updated === 1 ? "preset" : "presets"}`
+        : `Imported ${added} ${added === 1 ? "preset" : "presets"}`,
+  presetImportFailedHead: "Could not import presets",
+  presetImportInvalidJson: "This file is not valid JSON.",
+  presetImportEmpty: "No usable presets were found in this file.",
+  presetStorageFailedHead: "Browser storage is unavailable",
+  presetStorageFailedText: "Your preset works for this session, but could not be saved permanently.",
+
   filters: "Filters",
   filterCountMatch: (shown, all) => `${shown} of ${all}`,
   searchPlaceholder: "Search",

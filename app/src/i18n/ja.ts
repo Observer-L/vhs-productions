@@ -50,6 +50,40 @@ export const JA: LocalePack = {
     tapHint: "+ をタップしてフィルターを適用",
     alreadyAppliedDrop: (name) => `${name} は既に適用済みです：ドロップすると選択されます。`,
 
+    presetsAria: "保存済みプリセット：このブラウザーに保存されたカスタムフィルター構成",
+    presets: "プリセット",
+    presetToggleAria: "保存済みプリセットを開閉",
+    presetSave: "保存",
+    presetSaveTitle: "現在のレイヤーと設定をプリセットとして保存",
+    presetSaveEmptyTitle: "プリセットを保存するにはフィルターを 1 つ以上追加してください",
+    presetOverwriteShort: "上書き",
+    presetOverwriteTitle: (name) => `現在のレイヤーで「${name}」を上書き`,
+    presetCancel: "閉じる",
+    presetNamePlaceholder: "プリセット名",
+    presetNameAria: "プリセット名",
+    presetImportTitle: "JSON ファイルからプリセットを読み込み",
+    presetExportTitle: "保存済みプリセットを JSON ファイルへ書き出し",
+    presetDeleteAria: (name) => `「${name}」を削除`,
+    presetConfirmDelete: "削除?",
+    presetConfirmDeleteAria: (name) => `「${name}」の削除を確定`,
+    presetsEmpty: "現在のフィルター構成を保存して呼び出したり、JSON バックアップを読み込めます。",
+    presetSavedHead: (name) => `プリセットを保存 · ${name}`,
+    presetUpdatedHead: (name) => `プリセットを更新 · ${name}`,
+    presetAppliedHead: (name) => `プリセットを適用 · ${name}`,
+    presetDeletedHead: (name) => `プリセットを削除 · ${name}`,
+    presetExportedHead: (count) => `${count} 件のプリセットを書き出しました`,
+    presetImportedHead: (added, updated) =>
+      updated > 0 && added > 0
+        ? `${added} 件追加・${updated} 件上書きしました`
+        : updated > 0
+          ? `${updated} 件のプリセットを上書きしました`
+          : `${added} 件のプリセットを読み込みました`,
+    presetImportFailedHead: "プリセットを読み込めませんでした",
+    presetImportInvalidJson: "有効な JSON ファイルではありません。",
+    presetImportEmpty: "このファイル内に有効なプリセットが見つかりませんでした。",
+    presetStorageFailedHead: "ブラウザーの保存領域を使用できません",
+    presetStorageFailedText: "プリセットは現在セッションでは有効ですが、永続保存できませんでした。",
+
     filters: "フィルター",
     filterCountMatch: (shown, all) => `${shown} / ${all}`,
     searchPlaceholder: "検索",
