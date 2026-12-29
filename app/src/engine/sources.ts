@@ -15,7 +15,9 @@ import { footageKey } from "./shape";
  */
 
 /** How many videos and clips not in use are kept, the ones used last first. */
-const KEEP = { reel: 4, clip: 2 };
+const KEEP = { reel: 2, clip: 1 };
+/** Evict idle unused sources after 30 s so decoded bitmaps and video decoders return memory to the OS. */
+const IDLE_TTL_MS = 30_000;
 /** How many refused play() calls in a row before a video waits for a click on the stage. */
 const REFUSALS = 3;
 
@@ -275,9 +277,10 @@ export class ClipSource {
 
 const reels = new Map<string, ReelSource>();
 const clips = new Map<string, ClipSource>();
-/** When each piece of footage was last wanted (a count of calls to keepSources, not a time). */
+/** When each piece of footage was last wanted (monotonic ms timestamp for LRU and idle eviction). */
 const lastWanted = new Map<string, number>();
-let tick = 0;
+let lastWantedSig = "";
+let lastPruneAt = 0;
 
 /** The source of a piece of footage if it has been made, else undefined (none is made). */
 const madeFor = (f: FootageDef): ReelSource | ClipSource | undefined => (f.kind === "reel" || f.kind === "upload" ? reels.get(footageKey(f)) : clips.get(footageKey(f)));
@@ -327,12 +330,23 @@ export const stillComing = (all: FootageDef[]): { share: number | undefined } | 
   return coming.length ? { share: shareOf(coming) } : null;
 };
 
-/** Drop the sources that are not wanted beyond the `keep` used last. A visitor's video that is not wanted is let go at once (its URL is the shell's, and is revoked when it is replaced). */
-const prune = <S extends { dispose(): void }>(map: Map<string, S>, wanted: Set<string>, keep: number) => {
-  const idle = [...map.keys()].filter((id) => !wanted.has(id)).sort((a, b) => (lastWanted.get(b) ?? 0) - (lastWanted.get(a) ?? 0));
-  for (const id of [...idle.slice(keep), ...idle.slice(0, keep).filter((k) => k.startsWith("upload:"))]) {
-    map.get(id)!.dispose();
-    map.delete(id);
+/** Drop unused sources beyond `keep`, any unused uploads immediately, and any idle source older than IDLE_TTL_MS. */
+const prune = <S extends { dispose(): void }>(map: Map<string, S>, wanted: Set<string>, keep: number, now: number) => {
+  if (!map.size) return;
+  const idle: string[] = [];
+  for (const id of map.keys()) {
+    if (!wanted.has(id)) idle.push(id);
+  }
+  if (!idle.length) return;
+  idle.sort((a, b) => (lastWanted.get(b) ?? 0) - (lastWanted.get(a) ?? 0));
+  for (let i = 0; i < idle.length; i++) {
+    const id = idle[i];
+    const age = now - (lastWanted.get(id) ?? 0);
+    if (i >= keep || id.startsWith("upload:") || age >= IDLE_TTL_MS) {
+      map.get(id)!.dispose();
+      map.delete(id);
+      lastWanted.delete(id);
+    }
   }
 };
 
@@ -346,23 +360,35 @@ export const dropSource = (f: FootageDef) => {
   const key = footageKey(f);
   map.get(key)?.dispose();
   map.delete(key);
+  lastWanted.delete(key);
 };
 
 /** Whether a video among these (footage keys) is waiting for a click, the browser having refused to play it. */
-export const blockedSources = (wanted: Set<string>) => [...reels.entries()].some(([id, s]) => wanted.has(id) && s.blocked);
+export const blockedSources = (wanted: Set<string>) => {
+  for (const [id, s] of reels) if (wanted.has(id) && s.blocked) return true;
+  return false;
+};
 /** Ask the videos among these that wait for a click to play: call it from the click itself. */
 export const retryPlay = (wanted: Set<string>) =>
   reels.forEach((s, id) => {
     if (wanted.has(id) && s.blocked) s.retry();
   });
 
-/** Every tick: the videos that are wanted (footage keys) play (while `playing`), the rest stand still; sources long unused are let go. */
+/** Keep active videos inside their loop and prune unused caches when `wanted` changes or periodically. */
 export const keepSources = (wanted: Set<string>, playing: boolean) => {
-  tick++;
-  wanted.forEach((id) => lastWanted.set(id, tick));
+  const now = performance.now();
+  let sig = "";
+  for (const id of wanted) {
+    lastWanted.set(id, now);
+    sig += `${id}|`;
+  }
   reels.forEach((s, id) => s.keep(playing && wanted.has(id)));
-  prune(reels, wanted, KEEP.reel);
-  prune(clips, wanted, KEEP.clip);
+  if (sig !== lastWantedSig || now - lastPruneAt >= 2000) {
+    lastWantedSig = sig;
+    lastPruneAt = now;
+    prune(reels, wanted, KEEP.reel, now);
+    prune(clips, wanted, KEEP.clip, now);
+  }
 };
 
 // ----------------------------------------------------------------------------- the places

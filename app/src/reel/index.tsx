@@ -43,6 +43,11 @@ const XLINK_NS = "http://www.w3.org/1999/xlink";
  * stage gets both, equal: set when one is added or its href changes (a MutationObserver on the stage,
  * which hears nothing while nothing changes). React never writes xlink:href, so the two do not fight.
  */
+/** Leaf SVG primitives never contain <feImage>, so skip subtree queries on animated dust/grain shapes. */
+const LEAF_SVG = new Set(["path", "ellipse", "circle", "rect", "line", "polygon", "polyline"]);
+/** Only these reel effects render SVG <feImage> displacement maps (lens.tsx / dc/Footage.tsx). */
+const FE_IMAGE_EFFECTS = new Set(["B06", "C02", "E08"]);
+
 export const linkImage = (el: Element) => {
   const v = el.getAttribute("href");
   if (v !== null && el.getAttributeNS(XLINK_NS, "href") !== v) el.setAttributeNS(XLINK_NS, "xlink:href", v);
@@ -50,8 +55,13 @@ export const linkImage = (el: Element) => {
 export const linkImagesIn = (node: Node) => {
   if (node.nodeType !== 1) return;
   const el = node as Element;
-  if (el.localName === "feImage") linkImage(el);
-  for (const img of Array.from(el.getElementsByTagNameNS(SVG_NS, "feImage"))) linkImage(img);
+  if (LEAF_SVG.has(el.localName)) return;
+  if (el.localName === "feImage") {
+    linkImage(el);
+    return;
+  }
+  const imgs = el.getElementsByTagNameNS(SVG_NS, "feImage");
+  for (let i = 0; i < imgs.length; i++) linkImage(imgs[i]);
 };
 
 /** How often the View looks at the page for loading media, ms. */
@@ -92,18 +102,27 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
   if (clock.current.stack !== stack) clock.current = { stack, frame: 0 };
   const initialFrame = Math.min(clock.current.frame, duration - 1);
 
+  const needsFeImageWatch = ids.some((id) => FE_IMAGE_EFFECTS.has(id));
+
   useEffect(() => {
-    const pl = player.current;
-    if (!pl) return;
-    if (playing) pl.play();
-    else pl.pause();
+    const syncPlay = () => {
+      const pl = player.current;
+      if (!pl) return;
+      if (playing && !document.hidden) pl.play();
+      else pl.pause();
+    };
+    syncPlay();
+    document.addEventListener("visibilitychange", syncPlay);
+    return () => document.removeEventListener("visibilitychange", syncPlay);
   }, [playing, key]);
 
-  // xlink:href beside href on every feImage of every layer (see linkImage); before the first paint of each change
+  // xlink:href beside href on every feImage of every layer (see linkImage); only attach MutationObserver
+  // when an active effect actually uses <feImage>, avoiding 15-30Hz observer storms on C08's 310+ dust SVG nodes.
   useLayoutEffect(() => {
     const root = box.current;
-    if (!root || typeof MutationObserver === "undefined") return;
+    if (!root) return;
     linkImagesIn(root);
+    if (!needsFeImageWatch || typeof MutationObserver === "undefined") return;
     const watch = new MutationObserver((records) => {
       for (const r of records) {
         if (r.type === "childList") r.addedNodes.forEach(linkImagesIn);
@@ -113,7 +132,7 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
     });
     watch.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] });
     return () => watch.disconnect();
-  }, []);
+  }, [needsFeImageWatch, key]);
 
   // frames per second, loading and errors, sent to the shell when they change (and afresh for every new stack)
   useEffect(() => {
@@ -134,6 +153,7 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
     pl?.addEventListener("error", onError);
     (window as unknown as { __reelPlayer?: PlayerRef | null }).__reelPlayer = pl;
     const tick = () => {
+      if (document.hidden) return;
       const now = performance.now();
       if (now - since >= 1000) {
         fps = pl?.isPlaying() ? Math.round((frames * 1000) / (now - since)) : undefined;

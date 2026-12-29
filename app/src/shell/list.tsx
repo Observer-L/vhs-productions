@@ -29,7 +29,7 @@ export const EffectList: React.FC<{
   onShow: (id: string) => void;
   onAdd: (id: string) => void;
   onDrag: (d: Drag | null) => void;
-}> = ({ groups, all, visible, applied, selected, filter, onFilter, onShow, onAdd, onDrag }) => {
+}> = React.memo(({ groups, all, visible, applied, selected, filter, onFilter, onShow, onAdd, onDrag }) => {
   const { ui, groupName, filterName, filterAbout } = useI18n();
   const started = useDragStart(onDrag);
   const list = useRef<HTMLDivElement>(null);
@@ -144,4 +144,4 @@ export const EffectList: React.FC<{
       </div>
     </>
   );
-};
+});

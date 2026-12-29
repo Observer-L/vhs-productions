@@ -52,7 +52,7 @@ export const FootagePicker: React.FC<{
   onFold: (folded: boolean) => void;
   /** Uploading is not possible now (an export runs). */
   blocked?: boolean;
-}> = ({ all, allowed, why, value, onChange, reading, onUpload, onRemove, folded, onFold, blocked }) => {
+}> = React.memo(({ all, allowed, why, value, onChange, reading, onUpload, onRemove, folded, onFold, blocked }) => {
   const { ui, footageLabel } = useI18n();
   const hasUpload = all.some((f) => f.kind === "upload");
   const usable = (f: FootageDef) => allowed.has(f.id);
@@ -163,7 +163,7 @@ export const FootagePicker: React.FC<{
       <p className="footage-note">{ui.footagePrivacy}</p>
     </div>
   );
-};
+});
 
 const Tile: React.FC<{
   f: FootageDef;

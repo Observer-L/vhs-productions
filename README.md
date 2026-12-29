@@ -7,7 +7,7 @@
 **在线体验：[observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**。上传本地视频、自由堆叠滤镜、保存自定义预设并导出 MP4。全流程纯本地浏览器渲染，视频不会上传到任何服务器。
 
 - **维护与增强**：[@Observer-L](https://github.com/Observer-L)
-- **原项目作者**：[@dmitrykurash](https://x.com/dmitrykurash) 
+- **原项目作者**：[@dmitrykurash](https://x.com/dmitrykurash)
 
 ![编辑器界面：左侧为已应用的滤镜图层栈、自定义预设面板与全部 69 款滤镜库，中间为实时预览画面，右侧为示例素材与当前滤镜参数控制](docs/images/editor.jpg)
 
@@ -27,6 +27,10 @@
   - 新增 GitHub Actions 工作流（[`.github/workflows/pages.yml`](.github/workflows/pages.yml)），推送至 `main` 自动执行 `npm run typecheck`、构建并发布至 GitHub Pages，并通过缓存 `app/.media` 显著加速二次构建。
   - 将构建产物中的图标与静态资源改为相对路径并支持 `SITE_URL` 环境变量，原生适配项目子路径（`/vhs-productions/`）部署，不覆盖同账号其他 Pages 站点。
   - 优化 `app/media.mjs`，确保胶片颗粒贴图（`grain-1~4.png`）输出真实 PNG 编码，避免严格按扩展名返回 MIME 类型的静态托管出现解码问题，并自动生成 `.nojekyll`。
+- **长时运行性能与显存深度优化**：
+  - **WebGL 惰性显存与纹理复用**：按需延迟编译/分配 `pickup`、`focus`、`warp`、`room`、`bloom` 等重型 HDR 浮点缓冲；静态空白矢量层跳过重复上传，同尺寸视频/图片帧改用 `texSubImage2D` 复用且跳过重复帧；无景深/转场时跳过全尺寸浮点 Mipmap，辉光为 0 时跳过 13 级 Bloom 通道，并修复显存对象追踪表清理。
+  - **主线程零空转与资源自动回收**：暂停播放或切换后台标签页时彻底停掉 `requestAnimationFrame` 与 Remotion `<Player>`；以单次 RAF 检查替代 2ms `setTimeout` Fence 轮询；收紧闲置素材缓存并增加 30 秒自动回收，卸载 Remotion 叠层即刻释放离屏 2D Canvas。
+  - **减少 DOM/React 抖动**：将 Remotion `MutationObserver` 收窄至实际使用 `<feImage>` 的滤镜（消除对 `C08` 300+ 灰尘 SVG 节点的高频监听），并为侧栏面板接入 `React.memo` 隔离拖动滑块时的整页重渲染。
 
 ## 效果预览
 

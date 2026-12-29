@@ -27,6 +27,10 @@
   - GitHub Actions ワークフロー（[`.github/workflows/pages.yml`](.github/workflows/pages.yml)）を追加し、`main` へのプッシュ時に `npm run typecheck`、`app/.media` キャッシュ付きビルド、GitHub Pages デプロイを自動実行。
   - ファビコンや静的アセットの相対パス化と `SITE_URL` 環境変数対応により、サブパス（`/vhs-productions/`）配下でも他サイトを上書きせず安全に公開可能。
   - `app/media.mjs` を調整し、フィルムグレイン画像（`grain-1~4.png`）を正式な PNG として出力することで厳格な静的ホストでの MIME 競合を回避し、`.nojekyll` も自動付与。
+- **長時間利用時のパフォーマンス・メモリ最適化**：
+  - **WebGL 遅延確保とテクスチャ再利用**：`focus` / `warp` / `room` / `bloom` / `pickup` の重い HDR バッファを必要時のみ生成。同一サイズの映像フレームは `texSubImage2D` で再利用し同一フレームや空ベクターの再アップロードを省略、不要な浮動小数点 Mipmap や 0 強度ブルーム（13 パス）をスキップ。
+  - **待機時ゼロ空転とキャッシュ自動解放**：一時停止・非表示タブ時は `requestAnimationFrame` と Remotion `<Player>` を完全停止し、2ms 間隔の Fence ポーリングを RAF 同期チェックへ置換。未使用素材キャッシュに 30 秒自動解放を導入し、Remotion 解除時にオフスクリーン 2D Canvas を即解放。
+  - **DOM / React 再描画の局所化**：Remotion の `MutationObserver` を `<feImage>` 使用フィルターのみに限定し、サイドバー各パネルを `React.memo` 化してスライダー操作時の全体再レンダリングを防止。
 
 ## ルックサンプル
 

@@ -204,6 +204,8 @@ const App: React.FC = () => {
     sayRaw(s, hold);
   }, []);
   const phone = useMedia(PHONE);
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
   const touch = useMedia(TOUCH);
   const [tab, setTab] = useState<Tab>("filters");
   const [exportOpen, setExportOpen] = useState(false);
@@ -386,26 +388,28 @@ const App: React.FC = () => {
     commit({ ...c, params: { ...c.params, [id]: { ...S.settingsOf(e, c.params[id]), [key]: v } } });
   };
   /** A tile clicked: that is the visitor's footage now. */
-  const setFootage = (fid: string) => {
+  const landRef = useRef(land);
+  landRef.current = land;
+  const setFootage = useCallback((fid: string) => {
     choose(fid);
-    land(cur.current);
-  };
-  const persistPresets = (next: SavedPreset[]) => {
+    landRef.current(cur.current);
+  }, []);
+  const persistPresets = useCallback((next: SavedPreset[]) => {
     presetsRef.current = next;
     setPresets(next);
     return savePresetsStorage(next);
-  };
-  const applyPreset = (preset: SavedPreset) => {
+  }, []);
+  const applyPreset = useCallback((preset: SavedPreset) => {
     const c = cur.current;
     const { ids, params, whys } = resolvePreset(CAT, preset);
     if (!ids.length) return;
     const nextParams: Record<string, Params> = { ...c.params, ...params };
-    const why = land({ ...c, ids, selected: ids[ids.length - 1] ?? null, params: nextParams }, [], false);
+    const why = landRef.current({ ...c, ids, selected: ids[ids.length - 1] ?? null, params: nextParams }, [], false);
     const notes = [...whys.map((w) => i18nRef.current.explainWhy(CAT, w, ids)), ...(why ? [why] : [])];
     say({ head: i18nRef.current.ui.presetAppliedHead(preset.name), text: notes.length ? notes.join(" ") : undefined });
     setPlaying(true);
-  };
-  const savePresetNew = (name: string): boolean => {
+  }, [say]);
+  const savePresetNew = useCallback((name: string): boolean => {
     const c = cur.current;
     const res = upsertPreset(CAT, presetsRef.current, { name, ids: c.ids, params: c.params });
     if (!res) return false;
@@ -416,21 +420,21 @@ const App: React.FC = () => {
       say({ head: res.replaced ? i18nRef.current.ui.presetUpdatedHead(res.saved.name) : i18nRef.current.ui.presetSavedHead(res.saved.name) });
     }
     return true;
-  };
-  const overwritePreset = (preset: SavedPreset) => {
+  }, [persistPresets, say]);
+  const overwritePreset = useCallback((preset: SavedPreset) => {
     const c = cur.current;
     const res = upsertPreset(CAT, presetsRef.current, { id: preset.id, name: preset.name, ids: c.ids, params: c.params });
     if (!res) return;
     const ok = persistPresets(res.presets);
     if (!ok) say({ head: i18nRef.current.ui.presetStorageFailedHead, text: i18nRef.current.ui.presetStorageFailedText });
     else say({ head: i18nRef.current.ui.presetUpdatedHead(res.saved.name) });
-  };
-  const removePreset = (preset: SavedPreset) => {
+  }, [persistPresets, say]);
+  const removePreset = useCallback((preset: SavedPreset) => {
     const next = deletePreset(presetsRef.current, preset.id);
     persistPresets(next);
     say({ head: i18nRef.current.ui.presetDeletedHead(preset.name) });
-  };
-  const exportPresets = () => {
+  }, [persistPresets, say]);
+  const exportPresets = useCallback(() => {
     const list = presetsRef.current;
     if (!list.length) return;
     const json = serializePresetsBundle(list);
@@ -444,8 +448,8 @@ const App: React.FC = () => {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     say({ head: i18nRef.current.ui.presetExportedHead(list.length) });
-  };
-  const importPresets = (file: File) => {
+  }, [say]);
+  const importPresets = useCallback((file: File) => {
     file
       .text()
       .then((raw) => {
@@ -468,18 +472,27 @@ const App: React.FC = () => {
       .catch(() => {
         say({ head: i18nRef.current.ui.presetImportFailedHead, text: i18nRef.current.ui.presetImportInvalidJson });
       });
-  };
+  }, [persistPresets, say]);
   const activePresetId = useMemo(
-    () => presets.find((pr) => matchesPreset(CAT, pr, screen.ids, screen.params))?.id ?? null,
+    () => (presets.length ? presets.find((pr) => matchesPreset(CAT, pr, screen.ids, screen.params))?.id ?? null : null),
     [presets, screen.ids, screen.params],
   );
-  const reset = () => {
+  const reset = useCallback(() => {
     const c = cur.current;
     // every layer at its defaults; the first screen's layers at the first screen's settings
     commit({ ...c, params: { ...c.params, ...S.resetParams(CAT, c.ids) } });
     setMount((m) => m + 1);
     setPlaying(true);
-  };
+  }, [commit]);
+  const selectLayerForPanel = useCallback((id: string) => {
+    selectLayer(id);
+    if (phoneRef.current) setTab("settings");
+  }, [selectLayer]);
+  const addFromList = useCallback((id: string) => add(id), [add]);
+  const upRef = useRef(up);
+  upRef.current = up;
+  const pickUpload = useCallback(() => upRef.current.pick(), []);
+  const removeUpload = useCallback(() => upRef.current.remove(), []);
   const closeExport = () => {
     if (running) return;
     exp.back();
@@ -550,6 +563,7 @@ const App: React.FC = () => {
   const engineLayers = useLayers(screen.ids, screen.params, "engine");
   const reelLayers = useLayers(screen.ids, screen.params, "reel");
   const footage = CAT.footageById.get(screen.footage) ?? footageById(S.fitFootage(CAT, screen.ids, null)) ?? FOOTAGE[0];
+  const idlePrev = useRef<{ key: string; set: Set<string> }>({ key: "", set: new Set() });
   const idle = useMemo(() => {
     const out = new Set<string>();
     for (const [side, layers] of [
@@ -563,9 +577,15 @@ const App: React.FC = () => {
         console.error(e);
       }
     }
+    const k = [...out].sort().join(",");
+    if (k === idlePrev.current.key) return idlePrev.current.set;
+    idlePrev.current = { key: k, set: out };
     return out;
   }, [engineLayers, reelLayers]);
-  const applied = useMemo(() => new Set(screen.ids), [screen.ids]);
+  const idsKey = screen.ids.join(",");
+  const stableIds = useMemo(() => screen.ids, [idsKey]);
+  const applied = useMemo(() => new Set(stableIds), [stableIds]);
+  const defaultPresetLabel = useMemo(() => defaultPresetName(stableIds), [stableIds]);
   // the picture's shape: the side that draws it says (with engine layers the engine, else the reel
   // side); with no layers, the visitor's video in its own shape, the site's footage 16:9
   const aspect = engineLayers.length
@@ -711,17 +731,14 @@ const App: React.FC = () => {
       <div className="left" data-left="" inert={running}>
         <LayersPanel
           cat={CAT}
-          ids={screen.ids}
+          ids={stableIds}
           selected={screen.selected}
           idle={idle}
           drag={drag}
           overPicture={overPicture}
           message={message}
           touch={touch}
-          onSelect={(id) => {
-            selectLayer(id);
-            if (phone) setTab("settings");
-          }}
+          onSelect={selectLayerForPanel}
           onRemove={removeLayer}
           onClear={clear}
           onReset={reset}
@@ -732,8 +749,8 @@ const App: React.FC = () => {
         <PresetsPanel
           presets={presets}
           activeId={activePresetId}
-          canSave={screen.ids.length > 0}
-          defaultName={defaultPresetName(screen.ids)}
+          canSave={stableIds.length > 0}
+          defaultName={defaultPresetLabel}
           onApply={applyPreset}
           onSaveNew={savePresetNew}
           onOverwrite={overwritePreset}
@@ -751,7 +768,7 @@ const App: React.FC = () => {
             filter={filter}
             onFilter={setFilter}
             onShow={show}
-            onAdd={(id) => add(id)}
+            onAdd={addFromList}
             onDrag={setDrag}
           />
         </aside>
@@ -821,8 +838,8 @@ const App: React.FC = () => {
                 value={footage.id}
                 onChange={setFootage}
                 reading={up.reading}
-                onUpload={up.pick}
-                onRemove={up.remove}
+                onUpload={pickUpload}
+                onRemove={removeUpload}
                 folded={folded && !phone}
                 onFold={setFolded}
                 blocked={running}

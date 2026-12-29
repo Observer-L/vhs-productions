@@ -27,6 +27,10 @@
   - GitHub Actions 워크플로([`.github/workflows/pages.yml`](.github/workflows/pages.yml))를 추가해 `main` 푸시 시 `npm run typecheck`, `app/.media` 캐싱 빌드, GitHub Pages 배포를 자동 수행합니다.
   - 파비콘과 정적 리소스를 상대 경로로 정리하고 `SITE_URL` 환경 변수를 지원하여 서브 경로(`/vhs-productions/`)에서도 다른 Pages 사이트를 덮어쓰지 않고 깔끔하게 배포됩니다.
   - `app/media.mjs`에서 필름 그레인 텍스처(`grain-1~4.png`)가 실제 PNG 포맷으로 출력되도록 보완하고 `.nojekyll`을 자동 생성해 정적 호스팅 호환성을 높였습니다.
+- **장시간 사용 시 성능 및 GPU/메모리 최적화**:
+  - **WebGL 지연 할당 및 텍스처 재사용**: `focus` / `warp` / `room` / `bloom` / `pickup` 등 무거운 HDR 버퍼를 최초 사용 시에만 생성하고, 동일 해상도 프레임은 `texSubImage2D`로 재사용하며 정지·중복 프레임과 빈 벡터 업로드를 생략했습니다. 불필요한 풀사이즈 float mipmap과 블룸 0일 때의 13패스를 건너뛰며 삭제된 GPU 핸들 추적을 정리했습니다.
+  - **유휴 시 완전 정지 및 자동 캐시 회수**: 일시정지·백그라운드 탭에서 `requestAnimationFrame`과 Remotion `<Player>`를 완전히 멈추고, 2ms `setTimeout` 펜스 폴링을 RAF 동기 확인으로 교체했습니다. 미사용 영상/시퀀스 캐시는 30초 후 자동 해제하고 Remotion 해제 시 오프스크린 2D Canvas도 즉시 반환합니다.
+  - **DOM / React 리렌더링 격리**: Remotion의 `MutationObserver`를 `<feImage>` 사용 필터에만 적용해 `C08`의 300개 이상 SVG 먼지 노드 감시를 제거하고, 사이드 패널에 `React.memo`를 적용해 슬라이더 드래그 시 전체 목록 리렌더링을 차단했습니다.
 
 ## 효과 미리보기
 

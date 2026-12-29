@@ -73,7 +73,7 @@ export const PresetsPanel: React.FC<{
   onDelete: (preset: SavedPreset) => void;
   onExport: () => void;
   onImport: (file: File) => void;
-}> = ({ presets, activeId, canSave, defaultName, onApply, onSaveNew, onOverwrite, onDelete, onExport, onImport }) => {
+}> = React.memo(({ presets, activeId, canSave, defaultName, onApply, onSaveNew, onOverwrite, onDelete, onExport, onImport }) => {
   const { ui } = useI18n();
   const [open, setOpen] = useState(() => presets.length > 0);
   const [adding, setAdding] = useState(false);
@@ -310,4 +310,4 @@ export const PresetsPanel: React.FC<{
       ) : null}
     </section>
   );
-};
+});

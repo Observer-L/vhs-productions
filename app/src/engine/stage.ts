@@ -58,7 +58,7 @@ export const LOST = "The picture was lost: the browser took the graphics card ba
 export const NO_FLOAT =
   "This filter needs a browser that can draw into float buffers, a part of WebGL 2, and this one cannot, so nothing is shown rather than a wrong picture. The other filters work here. To use this one, try another browser or computer.";
 
-type Base = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; float: boolean; owned: [string, GLThing][] };
+type Base = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; float: boolean; owned: Map<GLThing, string>; rawDel: Record<string, (o: GLThing) => void> };
 let base: Base | null = null;
 let stage: Stage | null = null;
 let made = 0;
@@ -75,15 +75,24 @@ const baseOf = (): Base => {
     stageError = NO_WEBGL2;
     throw new Error(stageError);
   }
-  const owned: [string, GLThing][] = [];
-  // every object made on the context is recorded, to be deleted when the engine is made again
+  const owned = new Map<GLThing, string>();
+  const rawDel: Record<string, (o: GLThing) => void> = {};
+  // track live GPU objects: add on create*, untrack on delete* so deleted handles are never retained
   const g = gl as unknown as Record<string, (...a: unknown[]) => unknown>;
   for (const [make, del] of KINDS) {
-    const own = g[make];
-    if (typeof own !== "function") continue;
+    const ownMake = g[make];
+    const ownDel = g[del];
+    if (typeof ownDel === "function") {
+      rawDel[del] = ownDel as (o: GLThing) => void;
+      g[del] = (o: unknown, ...rest: unknown[]) => {
+        if (o && typeof o === "object") owned.delete(o);
+        return ownDel.call(gl, o, ...rest);
+      };
+    }
+    if (typeof ownMake !== "function") continue;
     g[make] = (...a: unknown[]) => {
-      const o = own.apply(gl, a) as GLThing | null;
-      if (o) owned.push([del, o]);
+      const o = ownMake.apply(gl, a) as GLThing | null;
+      if (o) owned.set(o, del);
       return o;
     };
   }
@@ -93,21 +102,20 @@ const baseOf = (): Base => {
     stage = null;
     base = null;
   });
-  base = { canvas, gl, float: Boolean(gl.getExtension("EXT_color_buffer_float")), owned };
+  base = { canvas, gl, float: Boolean(gl.getExtension("EXT_color_buffer_float")), owned, rawDel };
   return base;
 };
 
-/** Delete every GPU object the engine made: what is still in use on the card is freed when the card is done with it. */
+/** Delete every live GPU object the engine made: what is still in use on the card is freed when the card is done with it. */
 const free = (b: Base) => {
-  const g = b.gl as unknown as Record<string, (o: GLThing) => void>;
-  for (const [del, o] of b.owned) {
+  for (const [o, del] of b.owned) {
     try {
-      g[del].call(b.gl, o);
+      b.rawDel[del]?.call(b.gl, o);
     } catch {
       // a context that is going away: nothing to give back
     }
   }
-  b.owned.length = 0;
+  b.owned.clear();
 };
 
 /**

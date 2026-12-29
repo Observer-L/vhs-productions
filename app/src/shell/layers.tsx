@@ -83,7 +83,7 @@ export const LayersPanel: React.FC<{
   onAdd: (id: string, at?: number) => void;
   onMove: (id: string, at: number) => void;
   onDrag: (d: Drag | null) => void;
-}> = ({ cat, ids, selected, idle, drag, overPicture, message, touch, onSelect, onRemove, onClear, onReset, onAdd, onMove, onDrag }) => {
+}> = React.memo(({ cat, ids, selected, idle, drag, overPicture, message, touch, onSelect, onRemove, onClear, onReset, onAdd, onMove, onDrag }) => {
   const { ui, filterName, effectDisplayName, explainWhy } = useI18n();
   const root = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -315,4 +315,4 @@ export const LayersPanel: React.FC<{
       </div>
     </section>
   );
-};
+});

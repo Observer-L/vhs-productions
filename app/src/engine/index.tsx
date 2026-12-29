@@ -124,13 +124,24 @@ export const View: React.FC<ViewProps> = (props) => {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   latest.current = props;
+  const wakeRef = useRef<(() => void) | null>(null);
 
-  // A page with no engine says so for every stack shown: this view is not mounted again for them.
+  // Compute stack key only on React prop updates rather than JSON.stringify at 60-120Hz inside RAF.
   const ids = props.layers.map((l) => l.effect.id).join(",");
+  const propKey = `${props.layers.map((l) => `${l.effect.id}${JSON.stringify(l.params)}`).join("|")}|${footageKey(props.footage)}`;
+  const propKeyRef = useRef(propKey);
+  propKeyRef.current = propKey;
+  const searchNow = window.location.search;
+
   useEffect(() => {
     const failed = stageFailed();
     if (failed) latest.current.onStatus?.({ error: failed });
   }, [ids, props.footage.id]);
+
+  // Wake the render loop whenever layers, parameters, footage, play state, or quality query changes.
+  useEffect(() => {
+    wakeRef.current?.();
+  }, [propKey, props.playing, searchNow]);
 
   // hidden: the canvas stays in the document and goes on drawing (the reel side draws from it),
   // only out of sight; the host is hidden, not the canvas, whose own visibility waits for a frame
@@ -183,14 +194,14 @@ export const View: React.FC<ViewProps> = (props) => {
     };
 
     let raf = 0;
+    let holdTimer = 0;
     let last = performance.now();
     // where the clock is, in frames of the page: never more than the frame after the last drawn and most of one more
     let clock = 0;
     let drawn = -1;
     let dirty = true;
-    // the frame the card is still at (a fence, and when the frame was started), and how long the last ones took, ms
-    let busy: { sync: WebGLSync; from: number } | null = null;
-    let poll = 0;
+    // the frame the card is still at (a fence, checked on RAF ticks instead of a 2 ms timer storm)
+    let busy: { sync: WebGLSync; from: number; counted: boolean } | null = null;
     const costs: number[] = [];
     const cost = () => (costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) / costs.length) : undefined);
     // the first frame of a stack (or of an engine made again) also compiles programs and makes buffers: it is not counted
@@ -199,26 +210,23 @@ export const View: React.FC<ViewProps> = (props) => {
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       if (!sync) return;
-      busy = { sync, from };
-      const check = () => {
-        if (!busy || busy.sync !== sync) return;
-        // a lost context answers nothing: the frame is taken as done
-        const st = gl.isContextLost() ? gl.SIGNALED : gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (st !== gl.SIGNALED) {
-          poll = window.setTimeout(check, 2);
-          return;
-        }
-        if (counted) costs.push(performance.now() - from);
+      busy = { sync, from, counted };
+    };
+    const checkFence = () => {
+      if (!busy) return false;
+      const st = gl.isContextLost() ? gl.SIGNALED : gl.getSyncParameter(busy.sync, gl.SYNC_STATUS);
+      if (st !== gl.SIGNALED) return true;
+      if (busy.counted) {
+        costs.push(performance.now() - busy.from);
         if (costs.length > 8) costs.shift();
-        gl.deleteSync(sync);
-        busy = null;
-      };
-      poll = window.setTimeout(check, 0);
+      }
+      gl.deleteSync(busy.sync);
+      busy = null;
+      return false;
     };
     const letGo = () => {
       if (busy) gl.deleteSync(busy.sync);
       busy = null;
-      window.clearTimeout(poll);
     };
     let key = "", which = "";
     let built: Built | null = null;
@@ -232,6 +240,7 @@ export const View: React.FC<ViewProps> = (props) => {
     /** The frame rate last measured; whether the last status said footage was still coming with the picture up. */
     let rate = 0;
     let comingSaid = false;
+    let disposed = false;
     /**
      * The status with the picture up: loading while some of the stack's footage is still coming (a
      * clip plays the frames it has meanwhile), with how much has come; else the frame rate.
@@ -242,7 +251,23 @@ export const View: React.FC<ViewProps> = (props) => {
       status(quiet(coming ? { loading: true, progress: coming.share !== undefined && coming.share < 1 ? coming.share : undefined } : { fps: rate, ms: cost(), loading: false }));
     };
 
+    const schedule = () => {
+      if (disposed || raf) return;
+      window.clearTimeout(holdTimer);
+      holdTimer = 0;
+      raf = requestAnimationFrame(tick);
+    };
+    const scheduleLater = (ms: number) => {
+      if (disposed || raf || holdTimer) return;
+      holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        schedule();
+      }, ms);
+    };
+
     const tick = (now: number) => {
+      raf = 0;
+      if (disposed) return;
       const lost = stageFailed();
       if (lost) {
         // the WebGL context was lost: say so, let the videos stand, and stop
@@ -250,9 +275,8 @@ export const View: React.FC<ViewProps> = (props) => {
         keepSources(new Set(), false);
         return;
       }
-      raf = requestAnimationFrame(tick);
       const { layers, footage, playing } = latest.current;
-      const k = `${layers.map((l) => `${l.effect.id}${JSON.stringify(l.params)}`).join("|")}|${footageKey(footage)}`;
+      const k = propKeyRef.current;
       if (k !== key) {
         key = k;
         dirty = true;
@@ -293,6 +317,7 @@ export const View: React.FC<ViewProps> = (props) => {
         letGo();
         last = now;
         dirty = true;
+        scheduleLater(200);
         return;
       }
       const running = playing && !document.hidden;
@@ -329,6 +354,9 @@ export const View: React.FC<ViewProps> = (props) => {
         }
       }
 
+      // Check previous GPU fence once per RAF tick (no high-frequency setTimeout polling)
+      const gpuBusy = checkFence();
+
       const t = debug.__engineAt !== undefined ? Math.max(0, Math.floor(debug.__engineAt)) : Math.min(drawn + 1, Math.floor(clock));
       if (t === drawn && !dirty) {
         if (times.length && now - times[times.length - 1] > 1500) {
@@ -336,10 +364,15 @@ export const View: React.FC<ViewProps> = (props) => {
           rate = 0;
           drawnStatus(built);
         } else if (comingSaid) drawnStatus(built);
+        if (running || gpuBusy) schedule();
+        else if (comingSaid && !document.hidden) scheduleLater(100);
         return;
       }
-      // the card has not finished the frame before: this one waits
-      if (busy) return;
+      // the card has not finished the frame before: this one waits for the next RAF
+      if (gpuBusy) {
+        schedule();
+        return;
+      }
       const started = performance.now();
       try {
         const input = inputs(pagePlan(built, t, s.W, s.H), photo);
@@ -352,6 +385,8 @@ export const View: React.FC<ViewProps> = (props) => {
             const share = shareOf(built.uses);
             status({ loading: true, progress: share !== undefined && share < 1 ? share : undefined });
           }
+          if (running) schedule();
+          else if (!document.hidden) scheduleLater(60);
           return;
         }
         s.engine.render(input);
@@ -380,18 +415,33 @@ export const View: React.FC<ViewProps> = (props) => {
       // asked for now, not when its turn comes
       for (const f of built.uses) sourceOf(f);
       drawnStatus(built);
+      if (running || busy) schedule();
+      else if (comingSaid && !document.hidden) scheduleLater(100);
     };
-    raf = requestAnimationFrame(tick);
+
     const wake = () => {
       last = performance.now();
+      if (document.hidden) {
+        keepSources(wanted, false);
+        return;
+      }
+      schedule();
     };
+    wakeRef.current = wake;
+    schedule();
     // a video the browser would not play is asked again from a press on the stage: a gesture it counts
     const stageEl = host.current?.parentElement ?? host.current;
-    const press = () => retryPlay(wanted);
+    const press = () => {
+      retryPlay(wanted);
+      wake();
+    };
     stageEl?.addEventListener("pointerdown", press);
     document.addEventListener("visibilitychange", wake);
     return () => {
+      disposed = true;
+      wakeRef.current = null;
       cancelAnimationFrame(raf);
+      window.clearTimeout(holdTimer);
       letGo();
       stageEl?.removeEventListener("pointerdown", press);
       document.removeEventListener("visibilitychange", wake);

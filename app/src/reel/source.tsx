@@ -172,18 +172,20 @@ export const platePicture = (c: CanvasRenderingContext2D, src: CanvasImageSource
   const s = Math.max(fw / sw, fh / sh);
   const cw = fw / s, ch = fh / s;
   c.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, BX, BY, fw, fh);
-  // the bleed, from the copy's own edge pixels (so the picture is read once)
-  const own = c.canvas;
-  const x1 = BX + fw, y1 = BY + fh, w = PW, h = PH;
-  const l = Math.ceil(BX), t = Math.ceil(BY), r = Math.floor(x1) - 1, b = Math.floor(y1) - 1;
-  c.drawImage(own, l, t, r - l + 1, 1, BX, 0, fw, BY);
-  c.drawImage(own, l, b, r - l + 1, 1, BX, y1, fw, h - y1);
-  c.drawImage(own, l, t, 1, b - t + 1, 0, BY, BX, fh);
-  c.drawImage(own, r, t, 1, b - t + 1, x1, BY, w - x1, fh);
-  c.drawImage(own, l, t, 1, 1, 0, 0, BX, BY);
-  c.drawImage(own, r, t, 1, 1, x1, 0, w - x1, BY);
-  c.drawImage(own, l, b, 1, 1, 0, y1, BX, h - y1);
-  c.drawImage(own, r, b, 1, 1, x1, y1, w - x1, h - y1);
+  // the bleed, from the copy's own edge pixels (only when bleed padding actually exists)
+  if (BX > 0 || BY > 0) {
+    const own = c.canvas;
+    const x1 = BX + fw, y1 = BY + fh, w = PW, h = PH;
+    const l = Math.ceil(BX), t = Math.ceil(BY), r = Math.floor(x1) - 1, b = Math.floor(y1) - 1;
+    c.drawImage(own, l, t, r - l + 1, 1, BX, 0, fw, BY);
+    c.drawImage(own, l, b, r - l + 1, 1, BX, y1, fw, h - y1);
+    c.drawImage(own, l, t, 1, b - t + 1, 0, BY, BX, fh);
+    c.drawImage(own, r, t, 1, b - t + 1, x1, BY, w - x1, fh);
+    c.drawImage(own, l, t, 1, 1, 0, 0, BX, BY);
+    c.drawImage(own, r, t, 1, 1, x1, 0, w - x1, BY);
+    c.drawImage(own, l, b, 1, 1, 0, y1, BX, h - y1);
+    c.drawImage(own, r, b, 1, 1, x1, y1, w - x1, h - y1);
+  }
 };
 
 /** The plate's size in whole pixels. */
@@ -197,7 +199,7 @@ export const plateSize = () => {
  * `drawn` (the only moment its WebGL canvas holds the frame), at the size of the plate, and kept, so
  * a copy that mounts later (a tube switched on again) has a picture at once.
  */
-type Store = { copy: HTMLCanvasElement; frames: number; users: number; listeners: Set<() => void>; stop: (() => void) | null };
+type Store = { copy: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null; frames: number; users: number; listeners: Set<() => void>; stop: (() => void) | null };
 const stores = new WeakMap<LivePicture, Store>();
 
 const storeOf = (live: LivePicture): Store => {
@@ -207,7 +209,7 @@ const storeOf = (live: LivePicture): Store => {
     const { w, h } = plateSize();
     copy.width = w;
     copy.height = h;
-    s = { copy, frames: 0, users: 0, listeners: new Set(), stop: null };
+    s = { copy, ctx: copy.getContext("2d", { alpha: false }), frames: 0, users: 0, listeners: new Set(), stop: null };
     stores.set(live, s);
   }
   return s;
@@ -216,13 +218,14 @@ const storeOf = (live: LivePicture): Store => {
 /** The frame in the middle of the plate, and its outermost rows and columns stretched over the bleed. */
 const copyFrame = (s: Store, live: LivePicture) => {
   const src = live.canvas;
+  if (src.width < 1 || src.height < 1) return;
   const { w, h } = plateSize();
   // the plate follows the frame's shape: a new size clears the copy, which is drawn again at once
   if (s.copy.width !== w || s.copy.height !== h) {
     s.copy.width = w;
     s.copy.height = h;
   }
-  const c = s.copy.getContext("2d");
+  const c = (s.ctx ??= s.copy.getContext("2d", { alpha: false }));
   if (!c) return;
   platePicture(c, src, src.width, src.height);
   s.frames++;
@@ -232,6 +235,7 @@ const join = (live: LivePicture, listener: () => void) => {
   const s = storeOf(live);
   s.listeners.add(listener);
   if (s.users++ === 0) {
+    if (s.frames === 0 && live.canvas.width > 0 && live.canvas.height > 0) copyFrame(s, live);
     s.stop = live.subscribe(() => {
       copyFrame(s, live);
       for (const f of s.listeners) f();
@@ -242,6 +246,11 @@ const join = (live: LivePicture, listener: () => void) => {
     if (--s.users === 0) {
       s.stop?.();
       s.stop = null;
+      // Release the offscreen 2D backing store when no Remotion layer is mounted.
+      s.copy.width = 0;
+      s.copy.height = 0;
+      s.ctx = null;
+      stores.delete(live);
     }
   };
 };
@@ -256,16 +265,19 @@ export const CanvasCopy: React.FC<{ live: LivePicture }> = ({ live }) => {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const ctx = el.getContext("2d", { alpha: false });
     const s = storeOf(live);
     const show = () => {
+      if (s.copy.width < 1 || s.copy.height < 1) return;
       if (el.width !== s.copy.width || el.height !== s.copy.height) {
         el.width = s.copy.width;
         el.height = s.copy.height;
       }
-      el.getContext("2d")?.drawImage(s.copy, 0, 0);
+      ctx?.drawImage(s.copy, 0, 0);
     };
+    const leave = join(live, show);
     if (s.frames > 0) show();
-    return join(live, show);
+    return leave;
   }, [live]);
   return <canvas ref={ref} width={w} height={h} style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />;
 };

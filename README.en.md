@@ -27,6 +27,10 @@ Built on top of all 69 upstream filters and the WebGL 2 / Remotion engine, this 
   - Automated GitHub Actions deployment workflow ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) running `npm run typecheck`, `app/.media` caching, static build, and GitHub Pages deploy on every push to `main`.
   - Relative asset/favicon paths and configurable `SITE_URL` support so the editor deploys cleanly under project subpaths (`/vhs-productions/`) without overwriting other Pages sites.
   - Updated `app/media.mjs` so `grain-1~4.png` are emitted as true PNG files (preventing Content-Type mismatch issues on strict static hosts) and added `.nojekyll`.
+- **Long-session performance & GPU/memory optimizations**:
+  - **Lazy WebGL allocations & texture reuse**: Lazily compile/allocate optional HDR targets (`focus`, `warp`, `room`, `bloom`, `pickup`), reuse matching texture storage via `texSubImage2D` while skipping identical frames and blank vector uploads, skip unneeded full-res float mipmaps & 13-pass bloom when unused, and untrack deleted GPU handles cleanly.
+  - **Zero-idle pause & automatic cache eviction**: Stop `requestAnimationFrame` and pause Remotion `<Player>` when paused or hidden, replace the 2 ms `setTimeout` GPU fence polling storm with RAF-paced checks, tighten idle media cache limits with 30 s TTL eviction, and free offscreen 2D canvases on unmount.
+  - **Reduced DOM/React churn**: Scope Remotion's `MutationObserver` only to `<feImage>` effects (eliminating observer storms over `C08`'s 300+ dust SVG nodes) and isolate sidebar panels with `React.memo` so slider drags no longer re-render the full filter list.
 
 ## Sample looks
 
