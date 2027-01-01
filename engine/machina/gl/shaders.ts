@@ -223,16 +223,20 @@ void main() {
 const SHOULDER = `  float peak = max(col.r, max(col.g, col.b));
   col = mix(col * ((1.0 - exp(-peak)) / max(peak, 0.0001)), 1.0 - exp(-col), 0.3);
 `;
+const BLOOM_ADD = `  col += load(texture(uBloom, uv)) * uBloomGain;`;
+const FINAL_OUT = `  o = vec4(clamp(col, 0.0, 1.0), 1.0);`;
 const FADE = "uniform float uFade;\n";
-if (!crtFinal(true).includes(SHOULDER) || !crtFinal(true).includes(FADE)) throw new Error("The last pass of the CRT film has changed: the camera's sensor of the vector film no longer fits it.");
+if (!crtFinal(true).includes(SHOULDER) || !crtFinal(true).includes(FADE) || !crtFinal(true).includes(BLOOM_ADD) || !crtFinal(true).includes(FINAL_OUT))
+  throw new Error("The last pass of the CRT film has changed: the extensions of the vector film no longer fit it.");
 /**
- * The last pass of the CRT film with the camera's sensor added. Where `uSensor` is 0 it runs the
- * CRT film's own instructions, untouched, so every shot that does not ask for a sensor is what it
- * was. Above 0 the light is first seen through the camera's matrix (each of its channels sees a
- * mix of the tube's light; a channel cannot see less than none), and then the shoulder is the
- * CRT film's with the share of each channel that rolls off on its own set by `uKnee`: at 1 every
- * channel saturates by itself, so a red that is fifty times too bright is red with its green and
- * blue lifted, and never white.
+ * The last pass of the CRT film extended with:
+ *   - camera sensor matrix & per-channel knee (when `uSensor > 0`);
+ *   - optical film red halation around hot bloom peaks (`uHalation`);
+ *   - basic color grade (exposure, contrast, highlights, shadows, warmth, tint, saturation, matte lift) when `uGradeOn > 0`;
+ *   - hardware WebGL 2 3D LUT grading (`uLut`, `uLutSize`, `uLutStrength`);
+ *   - non-destructive cinema aspect matte bars (`uBars`, `uFrameAspect`);
+ *   - GPU-native Before/After Wipe compare against the live raw footage (`uCompare`, `uSplit`, `uRaw`).
+ * All extensions short-circuit cleanly when inactive, keeping every existing filter bit-for-bit identical.
  */
 export const final = (hdr: boolean) =>
   crtFinal(hdr)
@@ -243,7 +247,38 @@ uniform vec3 uSeeR;        // the camera's matrix, a row a channel: what each of
 uniform vec3 uSeeG;
 uniform vec3 uSeeB;
 uniform float uKnee;       // the share of each channel that saturates on its own (the CRT film's camera: 0.3)
+uniform float uHalation;   // 0..2 warm red/orange film-base halation around bright bloom peaks
+uniform float uGradeOn;    // 0: bypass basic color grade; 1: apply uGradeA / uGradeB
+uniform vec4 uGradeA;      // exposure (-2..2), contrast (-1..1), highlights (-1..1), shadows (-1..1)
+uniform vec4 uGradeB;      // warmth (-1..1), tint (-1..1), saturation (0..2), matte lift (0..0.25)
+uniform highp sampler3D uLut;
+uniform float uLutSize;
+uniform float uLutStrength;
+uniform float uBars;       // 0: off; >0: target cinema aspect matte (e.g. 1.33, 1.85, 2.39)
+uniform float uFrameAspect;// actual output frame height / width
+uniform int uCompare;      // 0: normal, 1: split wipe (left=raw, right=graded), 2: full raw
+uniform float uSplit;      // 0..1 wipe divider X position
+uniform float uRawOn;      // 1 when uRaw holds valid footage
+uniform sampler2D uRaw;    // current raw footage frame for zero-drift GPU compare
+uniform vec2 uRawScale;    // cover-fit UV scale (rawAspect vs frameAspect)
 `,
+    )
+    .replace(
+      BLOOM_ADD,
+      `  vec3 rawBloom = load(texture(uBloom, uv));
+  col += rawBloom * uBloomGain;
+  if (uHalation > 0.001) {
+    // Film-base halation: bright scattered light reflects back through the red emulsion layer
+    float hGain = uBloomGain > 0.001 ? uBloomGain : 1.0;
+    vec3 halo = max(rawBloom * hGain - vec3(0.08), vec3(0.0));
+    float hl = dot(halo, vec3(0.3, 0.59, 0.11));
+    col += vec3(1.0, 0.24, 0.04) * pow(hl, 1.15) * uHalation * 1.35;
+  }
+  if (uGradeOn > 0.5) {
+    col *= exp2(uGradeA.x);
+    vec3 wb = vec3(1.0 + uGradeB.x * 0.28 + uGradeB.y * 0.12, 1.0 - uGradeB.y * 0.16, 1.0 - uGradeB.x * 0.28 + uGradeB.y * 0.12);
+    col *= max(wb, vec3(0.25));
+  }`,
     )
     .replace(
       SHOULDER,
@@ -255,6 +290,49 @@ uniform float uKnee;       // the share of each channel that saturates on its ow
   ${SHOULDER.split("\n").join("\n  ").trimEnd()}
   }
 `,
+    )
+    .replace(
+      FINAL_OUT,
+      `  if (uGradeOn > 0.5) {
+    col = clamp(col, 0.0, 1.0);
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    // shadow & highlight selective recovery
+    float shMask = (1.0 - smoothstep(0.0, 0.52, luma)) * (1.0 - luma);
+    float hiMask = smoothstep(0.45, 1.0, luma) * luma;
+    col += uGradeA.w * 0.45 * shMask + uGradeA.z * 0.42 * hiMask;
+    // contrast about perceptual midpoint
+    float ct = 1.0 + uGradeA.y * 0.75;
+    col = (col - 0.5) * ct + 0.5;
+    // saturation
+    float l2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(l2), col, uGradeB.z);
+    // matte black lift
+    col = clamp(col, 0.0, 1.0);
+    col = col + uGradeB.w * (1.0 - col);
+  }
+  if (uLutStrength > 0.001 && uLutSize > 1.5) {
+    vec3 lc = clamp(col, 0.0, 1.0);
+    vec3 lutCoord = (lc * (uLutSize - 1.0) + 0.5) / uLutSize;
+    vec3 graded = texture(uLut, lutCoord).rgb;
+    col = mix(col, graded, clamp(uLutStrength, 0.0, 1.0));
+  }
+  if (uBars > 0.01 && uFrameAspect > 0.001) {
+    float frameA = 1.0 / uFrameAspect;
+    if (uBars > frameA + 0.005) {
+      float keepH = frameA / uBars;
+      float margin = 0.5 * (1.0 - keepH);
+      if (vUv.y < margin || vUv.y > 1.0 - margin) col = vec3(0.0);
+    } else if (uBars < frameA - 0.005) {
+      float keepW = uBars / frameA;
+      float margin = 0.5 * (1.0 - keepW);
+      if (vUv.x < margin || vUv.x > 1.0 - margin) col = vec3(0.0);
+    }
+  }
+  if (uCompare > 0 && uRawOn > 0.5 && (uCompare == 2 || vUv.x < uSplit)) {
+    vec2 ruv = (vec2(vUv.x, 1.0 - vUv.y) - 0.5) * uRawScale + 0.5;
+    col = (ruv.x < 0.0 || ruv.x > 1.0 || ruv.y < 0.0 || ruv.y > 1.0) ? vec3(0.0) : textureLod(uRaw, ruv, 0.0).rgb;
+  }
+  o = vec4(clamp(col, 0.0, 1.0), 1.0);`,
     );
 
 // -------------------------------------------------------------------------------------- focus

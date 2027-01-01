@@ -60,6 +60,22 @@ const Cross: React.FC = () => (
   </svg>
 );
 
+const EyeIcon: React.FC<{ off?: boolean }> = ({ off }) => (
+  <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+    {off ? (
+      <>
+        <path d="M1.5 7c1.4-2.5 3.4-3.7 5.5-3.7 1 0 2 .3 2.9.9M12.5 7c-1.4 2.5-3.4 3.7-5.5 3.7-1 0-2-.3-2.9-.9" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+        <path d="M2 12L12 2" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </>
+    ) : (
+      <>
+        <path d="M1.5 7c1.4-2.5 3.4-3.7 5.5-3.7s4.1 1.2 5.5 3.7c-1.4 2.5-3.4 3.7-5.5 3.7S2.9 9.5 1.5 7z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        <circle cx="7" cy="7" r="1.7" fill="currentColor" />
+      </>
+    )}
+  </svg>
+);
+
 /** The keys that move up the layers (to one applied earlier) and down them. */
 const UP = new Set(["ArrowUp", "ArrowLeft"]);
 const DOWN = new Set(["ArrowDown", "ArrowRight"]);
@@ -69,6 +85,7 @@ export const LayersPanel: React.FC<{
   ids: string[];
   selected: string | null;
   idle: ReadonlySet<string>;
+  disabled: ReadonlySet<string>;
   /** What is being dragged on the page (set a moment after the drag starts), or null. */
   drag: Drag | null;
   /** A row of the library is held over the picture: it lands where an added filter lands by default. */
@@ -77,13 +94,14 @@ export const LayersPanel: React.FC<{
   /** A finger, no mouse: the slot says tap. */
   touch?: boolean;
   onSelect: (id: string) => void;
+  onToggleMute: (id: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
   onReset: () => void;
   onAdd: (id: string, at?: number) => void;
   onMove: (id: string, at: number) => void;
   onDrag: (d: Drag | null) => void;
-}> = React.memo(({ cat, ids, selected, idle, drag, overPicture, message, touch, onSelect, onRemove, onClear, onReset, onAdd, onMove, onDrag }) => {
+}> = React.memo(({ cat, ids, selected, idle, disabled, drag, overPicture, message, touch, onSelect, onToggleMute, onRemove, onClear, onReset, onAdd, onMove, onDrag }) => {
   const { ui, filterName, effectDisplayName, explainWhy } = useI18n();
   const root = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -178,12 +196,13 @@ export const LayersPanel: React.FC<{
     const name = filterName(e.id, e.name);
     const isSelected = id === selected;
     const isIdle = idle.has(id);
+    const isMuted = disabled.has(id);
     // the row: a container that is dragged and filled on hover, holding its main part (a button:
-    // selects it) and, beside it, the "×"
+    // selects it) and, beside it, the eye bypass toggle and "×"
     return (
       <div
         key={id}
-        className={cls("layer", isSelected && "is-selected", isIdle && "is-idle", id === moving && "is-moving", id === markBefore && "has-marker-before", id === markAfter && "has-marker-after")}
+        className={cls("layer", isSelected && "is-selected", isIdle && "is-idle", isMuted && "is-muted", id === moving && "is-moving", id === markBefore && "has-marker-before", id === markAfter && "has-marker-after")}
         draggable
         onDragStart={(ev) => {
           ev.dataTransfer.setData(LAYER_TYPE, id);
@@ -202,7 +221,8 @@ export const LayersPanel: React.FC<{
           data-layer={id}
           data-selected={isSelected ? "" : undefined}
           data-idle={isIdle ? "" : undefined}
-          title={`${e.id} ${name}${isIdle ? ui.layerIdleSuffix : ""}`}
+          data-muted={isMuted ? "" : undefined}
+          title={`${e.id} ${name}${isMuted ? ui.layerMutedSuffix : isIdle ? ui.layerIdleSuffix : ""}`}
           onClick={() => onSelect(id)}
           onKeyDown={(ev) => {
             if (ev.altKey || ev.metaKey || ev.ctrlKey) {
@@ -235,6 +255,18 @@ export const LayersPanel: React.FC<{
           <span className="layer-id">{e.id}</span>
           <span className="layer-name">{name}</span>
         </div>
+        <button
+          type="button"
+          className={cls("layer-mute", isMuted && "is-muted")}
+          tabIndex={-1}
+          aria-label={ui.muteLayerAria(`${e.id} ${name}`, isMuted)}
+          aria-pressed={isMuted}
+          title={ui.muteLayerAria(`${e.id} ${name}`, isMuted)}
+          data-mute={id}
+          onClick={() => onToggleMute(id)}
+        >
+          <EyeIcon off={isMuted} />
+        </button>
         <button type="button" className="layer-remove" tabIndex={-1} aria-label={ui.removeLayerAria(`${e.id} ${name}`)} title={ui.remove} data-remove={id} onClick={() => onRemove(id)}>
           <Cross />
         </button>

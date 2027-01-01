@@ -93,7 +93,7 @@ export type FootageDef = {
  */
 export type Upload = {
   file: File;
-  /** An object URL of the file, for a <video>. */
+  /** An object URL of the file, for a <video> or <img>. */
   url: string;
   /** The picture's size in pixels as it is shown (after any rotation the file asks for). */
   width: number;
@@ -102,6 +102,18 @@ export type Upload = {
   duration: number;
   /** Whether the file has sound. */
   audio: boolean;
+  /** Whether the uploaded file is a video (default) or a still photo. */
+  media?: "video" | "image";
+};
+
+export type CompareMode = "off" | "wipe" | "before";
+export type CompareState = { mode: CompareMode; split: number };
+export type FrameInfo = { progress: number; frame: number; total: number; canSeek: boolean };
+export type StageController = {
+  step?: (delta: number) => void;
+  seek?: (frac: number) => void;
+  snapshot?: () => HTMLCanvasElement | null;
+  currentFrame?: () => number;
 };
 
 export type EffectMeta = {
@@ -174,6 +186,12 @@ export type ViewProps = {
    */
   /** Report frames per second, the time a frame takes, loading and errors to the shell (it shows them in the corner of the stage). */
   onStatus?: (s: ViewStatus) => void;
+  /** GPU-native Before/After compare state (used when this view draws directly to screen). */
+  compare?: CompareState;
+  /** Throttled scrubber & frame-step readout for the stage timeline. */
+  onFrameInfo?: (info: FrameInfo) => void;
+  /** Imperative controller for frame-stepping, scrubbing, and clean still capture. */
+  controllerRef?: React.MutableRefObject<StageController | null>;
 };
 
 export type Side = {

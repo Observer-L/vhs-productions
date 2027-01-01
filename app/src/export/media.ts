@@ -264,6 +264,32 @@ const cannotDecode = (codec: string | null, w: number, h: number) =>
 const openFootage = async (f: FootageDef, plan: Plan, signal: AbortSignal, o: Required<MediaOptions>): Promise<{ reader: FootageReader; audio: AudioIn | null }> => {
   if (f.kind === "clip") return { reader: clipReader(f, plan, o), audio: null };
   if (f.kind === "upload" && !f.upload) throw new ExportError("The video you chose is not there any more: choose it again.");
+  const uploaded = f.kind === "upload" ? f.upload : undefined;
+  if (uploaded?.media === "image") {
+    let bmp: ImageBitmap | null = null;
+    try {
+      bmp = await createImageBitmap(uploaded.file);
+    } catch (e) {
+      throw withDetail("The image you chose could not be decoded for export.", e);
+    }
+    if (signal.aborted) {
+      bmp.close();
+      throw abortError(signal);
+    }
+    const size = pictureSize(bmp.width, bmp.height, plan.width, plan.height);
+    const still = o.canvas(size.width, size.height);
+    o.drawCover(bmp, still);
+    bmp.close();
+    const reader: FootageReader = {
+      frame: async () => ({ picture: still, before: still }),
+      at: async () => still,
+      close: async () => {
+        still.width = 0;
+        still.height = 0;
+      },
+    };
+    return { reader, audio: null };
+  }
   const input = new Input({ source: o.sourceOf(f), formats: f.kind === "reel" ? [MP4] : FORMATS });
   let handed = false;
   try {

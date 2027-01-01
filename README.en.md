@@ -2,27 +2,34 @@
 
 [简体中文](README.md) | **English** | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-69 analogue video filters for the browser, and the editor to try them in: worn VHS tape, picture tubes, video-synth instruments, lens and film faults, tape and glitch transitions. Each one is built as a model of the machine it imitates (a signal, a tube, a deck, a lens), not as an overlay.
+73 analogue video & photo filters for the browser, and the editor to try them in: worn VHS tape, picture tubes, video-synth instruments, Black Pro-Mist & film halation, primary color grading, WebGL 2 3D LUTs (`.cube`), cinema matte bars & handheld drift, lens/film faults, and tape/glitch transitions. Each one is built as a physical model of the machine it imitates, not as a flat overlay.
 
-**Try it: [observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**. Upload a video, stack filters, save custom presets, and export an MP4. Everything runs locally in your browser — nothing is uploaded anywhere.
+**Try it: [observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**. Upload local videos or photos (JPG/PNG/WebP), compare before/after live, recall curated or custom presets, save HD PNG/JPG stills in one click, and export MP4s — 100% locally in your browser.
 
 - **Maintained & enhanced by**: 观测者 ([@Observer-L](https://github.com/Observer-L)) · Website: [observer-l.github.io](https://observer-l.github.io)
 - **Original creator**: [@dmitrykurash](https://x.com/dmitrykurash) · Upstream repo: [dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions) · Original site: [vhs.productions](https://www.vhs.productions)
 
-![The editor: the stack of filters, custom presets panel and list of all 69 on the left, the picture in the middle, the sample footage and the chosen filter's settings on the right](docs/images/editor.jpg)
+![The editor: layers, curated/custom presets and all 73 filters on the left, live preview in the middle, sample footage and settings on the right](docs/images/editor.jpg)
 
 ## What is new & improved in this fork
 
-Built on top of all 69 upstream filters and the WebGL 2 / Remotion engine, this fork adds and improves:
+Built on top of all 69 upstream filters and the WebGL 2 / Remotion engine, this fork expands the catalogue to **73 filters** and adds:
 
+- **4 new cinema-grade WebGL 2 optical & grading filters**:
+  - **C12 Black Pro-Mist & Halation**: Linear-HDR creamy diffusion glow, warm 35mm film-base crimson-orange halation around specular peaks, subtle shadow haze lift, and full-frame optical softness.
+  - **B18 Color Grade**: Post-tube primary color grading with Exposure (EV), Contrast, Highlights, Shadows, Warmth, Tint, Saturation, and Matte Lift.
+  - **B19 3D LUT (`.cube` support)**: Hardware WebGL 2 `TEXTURE_3D` grading with 5 built-in print stocks (**Kodak 2383**, **Fuji 3513DI**, **Bleach Bypass**, **Teal & Orange**, **1970s Warm Print**) plus local standard 3D `.cube` file loading.
+  - **C13 Cinema Frame & Handheld**: Non-destructive aspect matte bars (`4:3`, `1.66`, `1.85`, `2.00`, `2.39 Scope`) paired with organic handheld camera drift, breathing, subtle roll, and edge-safe auto-zoom.
+- **Fast, non-destructive editing workflow**:
+  - **Live Before/After Compare**: Zero-drift GPU Wipe split-screen curtain (`BEFORE / AFTER`) and instant `B` shortcut to compare against the raw original across all 73 filters.
+  - **Layer Eye Bypass, Undo/Redo & Single-Param Reset**: Temporarily hide/show individual layers without losing settings; 50-step Undo/Redo (`⌘Z / Ctrl+Z`, `⌘⇧Z / Ctrl+Y`) with slider-drag coalescing; modified-parameter dot indicator and 1-click reset button.
+  - **Photo Upload & One-Click HD Still Capture**: Upload or drop `JPG / PNG / WebP` photos (grade them as stills or export 5 s animated VHS MP4s), and save full-resolution PNG/JPG stills from the stage corner or Export panel.
+  - **Minimal Scrubber & Frame-Stepping**: Ultra-thin bottom scrubber bar plus `‹ / ›` buttons and `[` / `]` shortcuts to step frame by frame.
+- **10 Curated Presets + Custom Presets Manager**:
+  - Segmented **Curated (10)** and **Mine** tabs inside the Presets panel — one-click looks including *1994 Home VHS*, *Kodak 2383 Halation*, *Cyber Neon CRT*, *Hong Kong Neon 1995*, *Backlit Dream Mist*, *Y2K Camcorder DV*, and more.
+  - Save custom filter stacks (including layer mute state) to `localStorage`, overwrite in place, delete safely inline, and back up or share via **JSON import/export**.
 - **Full 4-language internationalization (ZH / EN / JA / KO)**:
-  - Instant top-bar language switcher for **简体中文, English, 日本語, and 한국어**, with automatic locale detection and persisted preference.
-  - 100% localized UI labels, 6 filter groups, all 69 filter names & descriptions, 106 parameter labels, 49 option labels, 126 parameter hints, and 25 sample footage descriptions.
-  - Multilingual keyword search across original & localized filter names, plus clean CJK monospace/sans-serif font fallbacks.
-- **Custom Presets Manager (local persistence + JSON import/export)**:
-  - Collapsible **Presets** panel directly beneath Layers in the left column — name and save the active filter stack and exact parameter values to `localStorage` (survives reloads).
-  - One-click preset recall with live active-state highlighting when the current stack & parameters match, one-click in-place overwrite (`↻`) or overwrite-by-name, and safe two-click inline delete confirmation (no modal popups).
-  - Full **JSON export** (`vhs-presets-YYYY-MM-DD.json`) and **JSON import** (supports full bundles, arrays, or single presets, validating against the catalogue and smart-merging by ID/name) for cross-device backup and sharing.
+  - Instant top-bar language switcher for **简体中文, English, 日本語, and 한국어** covering all 73 filters, curated presets, parameters, hints, and multilingual search.
 - **GitHub Pages CI/CD & static hosting optimizations**:
   - Automated GitHub Actions deployment workflow ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) running `npm run typecheck`, `app/.media` caching, static build, and GitHub Pages deploy on every push to `main`.
   - Relative asset/favicon paths and configurable `SITE_URL` support so the editor deploys cleanly under project subpaths (`/vhs-productions/`) without overwriting other Pages sites.
@@ -49,8 +56,8 @@ One frame each on the sample footage that comes with the repository. Click any p
 | Group | What is in it | Filters |
 |---|---|---|
 | **A** | Signal and tape faults: bandwidth smear, colour lag, line jitter, tear, vertical roll, static and snow, ghosting, degauss, VHS tape, switch-on, dither, digital glitch | 18 |
-| **B** | Footage treatments: dots, hard contrast, grit, thermal, mosaic, and the video instruments (a scan processor, a colourizer, an overdriven studio chain, stipple, colour-lock bands) | 17 |
-| **C** | Lens, camera and print: RGB split, chromatic aberration, depth of field with bokeh, bloom, grain, dust and scratches, print wear, light leaks | 11 |
+| **B** | Footage treatments: dots, hard contrast, grit, thermal, mosaic, video instruments (scan processor, colourizer, studio chain, stipple, colour-lock bands), plus **B18 Color grade** & **B19 3D LUT (`.cube`)** | 19 |
+| **C** | Lens, camera and print: RGB split, chromatic aberration, depth of field with bokeh, bloom, grain/dust/scratches, print wear, light leaks, plus **C12 Black Pro-Mist & halation** & **C13 Cinema frame & handheld** | 13 |
 | **D** | Transitions: pull through, whip, paint drag, glitch, roll, scan, power, static cut, tape cut | 10 |
 | **E** | Tubes and screens: slot mask, aperture grille, a portable set, deep scan lines, a monochrome monitor, a beam shutter, a wall of screens, a TV switching on | 8 |
 | **F** | One-offs: thermal bars, a depth rig, time split, echo, rolling shutter | 5 |
@@ -59,7 +66,7 @@ Every filter, with what it does, each setting and its range: **[docs/filters.md]
 
 Two kinds of filter:
 
-- **49 shader filters** are settings of one WebGL 2 engine (`engine/`): GLSL passes for the signal, the tape, the tube, the lens and the camera.
+- **53 shader filters** are settings of one WebGL 2 engine (`engine/`): GLSL passes for the signal, the tape, the tube, the lens, optical halation, primary grade, 3D LUTs and the camera.
 - **20 browser filters** are React components made of SVG and CSS filters (`app/src/reel/`), played with [Remotion](https://www.remotion.dev).
 
 ## Run the editor
@@ -108,7 +115,7 @@ engine/             the WebGL 2 engine: shaders and the numbers that drive them
   crt/                the signal and the tube
   machina/            video instruments, tape decks, transitions, screens in rooms
 app/                the editor
-  src/engine/         the 49 shader filters and how a stack drives the engine
+  src/engine/         the 53 shader filters and how a stack drives the engine
   src/reel/           the 20 browser filters (Remotion)
   src/export/         video files in and out, in the browser
   src/i18n/           4-language dictionaries & runtime (en / zh / ja / ko)

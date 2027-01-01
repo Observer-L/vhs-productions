@@ -240,6 +240,7 @@ export const offline = async (args: OfflineArgs): Promise<Offline> => {
     const input = inputs(plan, (name) => stage.photos.has(name), pictures);
     if ("wait" in input) throw new Error(`Frame ${i} of the file could not be drawn: something it shows was not loaded. Try again.`);
     try {
+      stage.engine.setCompare(0, 0.5);
       stage.engine.render(input);
     } catch (e) {
       throw new Error(`Frame ${i} of the file could not be drawn (${message(e)}). Try again, or choose a smaller size.`);

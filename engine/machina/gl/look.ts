@@ -28,7 +28,31 @@ export type Cam = CrtCam & { bokeh?: number; fringe?: number; resolve?: number; 
  * (rows: red, green, blue; see `seenAs`), before the knee. A shot that gives neither is filmed as
  * the CRT film is, by the same arithmetic.
  */
-export type Lens = CrtLens & { knee: number; matrix: [RGB, RGB, RGB] };
+export type ColorGrade = {
+  exposure?: number;
+  contrast?: number;
+  highlights?: number;
+  shadows?: number;
+  warmth?: number;
+  tint?: number;
+  sat?: number;
+  fade?: number;
+};
+
+export type LutSetting = { id: string; strength: number };
+
+export type Lens = CrtLens & {
+  knee: number;
+  matrix: [RGB, RGB, RGB];
+  /** Warm film-base red/orange halation around hot bloom peaks (0..2). */
+  halation?: number;
+  /** Optional post color grading (exposure, contrast, highlights, shadows, warmth, tint, saturation, matte lift). */
+  grade?: ColorGrade;
+  /** Optional 3D LUT lookup (built-in film stock or user-loaded .cube). */
+  lut?: LutSetting;
+  /** Non-destructive cinema aspect matte (0 = off, else e.g. 1.33, 1.85, 2.39). */
+  bars?: number;
+};
 
 // The phosphors of the tube and the white they are balanced to, as the tube shader of the CRT
 // film has them (PR, PG, PB, WHITE in engine/crt/gl/shaders.ts): the light each gives off, linear.
@@ -64,7 +88,33 @@ export const seenAs = (red: RGB, blue: RGB): [RGB, RGB, RGB] => {
  */
 const sensorUniforms = (lens: Partial<Lens> | undefined): Uniforms => {
   const m = lens?.matrix ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  return { uSensor: lens?.knee !== undefined || lens?.matrix !== undefined ? 1 : 0, uKnee: lens?.knee ?? 0.3, uSeeR: m[0], uSeeG: m[1], uSeeB: m[2] };
+  const g = lens?.grade;
+  const gradeOn = g
+    ? Number(
+        Math.abs(g.exposure ?? 0) > 1e-4 ||
+          Math.abs(g.contrast ?? 0) > 1e-4 ||
+          Math.abs(g.highlights ?? 0) > 1e-4 ||
+          Math.abs(g.shadows ?? 0) > 1e-4 ||
+          Math.abs(g.warmth ?? 0) > 1e-4 ||
+          Math.abs(g.tint ?? 0) > 1e-4 ||
+          Math.abs((g.sat ?? 1) - 1) > 1e-4 ||
+          Math.abs(g.fade ?? 0) > 1e-4,
+      )
+    : 0;
+  return {
+    uSensor: lens?.knee !== undefined || lens?.matrix !== undefined ? 1 : 0,
+    uKnee: lens?.knee ?? 0.3,
+    uSeeR: m[0],
+    uSeeG: m[1],
+    uSeeB: m[2],
+    uHalation: lens?.halation ?? 0,
+    uGradeOn: gradeOn,
+    uGradeA: [g?.exposure ?? 0, g?.contrast ?? 0, g?.highlights ?? 0, g?.shadows ?? 0],
+    uGradeB: [g?.warmth ?? 0, g?.tint ?? 0, g?.sat ?? 1, g?.fade ?? 0],
+    uLutStrength: lens?.lut && lens.lut.id && lens.lut.id !== "none" ? lens.lut.strength : 0,
+    uBars: lens?.bars ?? 0,
+    uFrameAspect: H / W,
+  };
 };
 /** The bokeh, fringe, resolve and residue of the focus pass: the shot's, or the CRT film's. */
 const discUniforms = (cam: Cam, scale: number): Uniforms => ({ uBokeh: cam.bokeh ?? BOKEH, uFringe: cam.fringe ?? FRINGE, uResolve: (cam.resolve ?? 0) * scale, uResidue: (cam.residue ?? 0) * scale });

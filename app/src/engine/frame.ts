@@ -3,7 +3,7 @@ import type { PlaceName } from "../../../engine/machina/places";
 import type { FootageDef } from "../types";
 import type { Built } from "./effects";
 import { finishOf, planAt, type Part, type Plan } from "./plan";
-import { dropSource, ReelSource, sourceOf } from "./sources";
+import { dropSource, ImageSource, ReelSource, sourceOf } from "./sources";
 
 /**
  * What the engine is given for one frame, from what `frameAt` says the frame is made of: the
@@ -57,11 +57,11 @@ export const livePictures: Pictures = {
       dropSource(f);
       throw new Error(src.error);
     }
-    return src instanceof ReelSource ? src.frame() : src.frame(index);
+    return src instanceof ReelSource || src instanceof ImageSource ? src.frame() : src.frame(index);
   },
   before: (f, index) => {
     const src = sourceOf(f);
-    return src instanceof ReelSource ? src.before() : src.frame(Math.round(index) - 1);
+    return src instanceof ReelSource || src instanceof ImageSource ? src.before() : src.frame(Math.round(index) - 1);
   },
   started: (f) => sourceOf(f).started,
 };

@@ -72,7 +72,49 @@ const INSET = 6;
  * typed is held as a draft and handed on only while it is a number inside the range; Enter or leaving
  * the field takes it clamped and on the steps, Escape puts back the value from before.
  */
-export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number) => void; label?: string; hint?: string }> = ({ p, value, onChange, label: labelProp, hint: hintProp }) => {
+const ResetIcon: React.FC = () => (
+  <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+    <path d="M2.2 6A3.8 3.8 0 1 0 3.3 3.3M2.2 1.8v2.4h2.4" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Optional inline single-parameter reset button shown cleanly alongside a modified control bar. */
+export const ParamRow: React.FC<{
+  label: string;
+  paramKey: string;
+  modified?: boolean;
+  onReset?: () => void;
+  children: React.ReactNode;
+}> = ({ label, paramKey, modified, onReset, children }) => {
+  const { ui } = useI18n();
+  if (!onReset) return <>{children}</>;
+  return (
+    <div className={cls("param-row", modified && "is-modified")}>
+      <div className="param-row-control">{children}</div>
+      {modified ? (
+        <button
+          type="button"
+          className="param-reset"
+          aria-label={ui.resetParamAria(label)}
+          title={ui.resetParamTitle}
+          data-param-reset={paramKey}
+          onClick={onReset}
+        >
+          <ResetIcon />
+        </button>
+      ) : null}
+    </div>
+  );
+};
+
+export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number) => void; label?: string; hint?: string; modified?: boolean }> = ({
+  p,
+  value,
+  onChange,
+  label: labelProp,
+  hint: hintProp,
+  modified,
+}) => {
   const { ui } = useI18n();
   const label = labelProp ?? p.label;
   const hint = hintProp ?? p.hint;
@@ -132,7 +174,7 @@ export const Slider: React.FC<{ p: RangeDef; value: number; onChange: (v: number
   return (
     <div
       ref={bar}
-      className={cls("bar", "slider", dragging && "is-dragging", draft !== null && "is-typing")}
+      className={cls("bar", "slider", dragging && "is-dragging", draft !== null && "is-typing", modified && "is-modified")}
       role="slider"
       tabIndex={0}
       aria-label={label}
@@ -297,7 +339,8 @@ export const Dropdown: React.FC<{
   disabled?: boolean;
   className?: string;
   displayValue?: string;
-}> = ({ label, value, choices, onChange, title, data, disabled, className, displayValue }) => {
+  modified?: boolean;
+}> = ({ label, value, choices, onChange, title, data, disabled, className, displayValue, modified }) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const root = useRef<HTMLDivElement>(null);
@@ -351,7 +394,7 @@ export const Dropdown: React.FC<{
   }, [open, active]);
 
   return (
-    <div ref={root} className={cls("dropdown", open && "is-open", className)} {...data}>
+    <div ref={root} className={cls("dropdown", open && "is-open", modified && "is-modified", className)} {...data}>
       <button
         ref={button}
         type="button"
@@ -442,8 +485,15 @@ export const Dropdown: React.FC<{
 };
 
 /** A switch as a bar: the label, and a small pill switch at the right. */
-export const Switch: React.FC<{ label: string; on: boolean; onChange: (v: boolean) => void; title?: string; data?: DataAttrs }> = ({ label, on, onChange, title, data }) => (
-  <button type="button" role="switch" aria-checked={on} className={cls("bar", "switch", on && "is-on")} title={title} onClick={() => onChange(!on)} {...data}>
+export const Switch: React.FC<{ label: string; on: boolean; onChange: (v: boolean) => void; title?: string; data?: DataAttrs; modified?: boolean }> = ({
+  label,
+  on,
+  onChange,
+  title,
+  data,
+  modified,
+}) => (
+  <button type="button" role="switch" aria-checked={on} className={cls("bar", "switch", on && "is-on", modified && "is-modified")} title={title} onClick={() => onChange(!on)} {...data}>
     <span className="bar-label">{label}</span>
     <span className="switch-track" aria-hidden="true">
       <span className="switch-knob" />

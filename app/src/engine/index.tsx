@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from "react";
+import type { FrameInput } from "../../../engine/machina/gl/engine";
+import { subscribeCustomLut } from "../../../engine/machina/gl/lut";
 import type { PlaceName } from "../../../engine/machina/places";
 import type { EffectMeta, FootageDef, Layer, LivePicture, ViewProps, ViewStatus } from "../types";
 import { aspectOf, pagePlan } from "./drive";
@@ -6,7 +8,7 @@ import { ENGINE_EFFECTS, buildStack, type Built } from "./effects";
 import { inputs } from "./frame";
 import { idleOf } from "./idle";
 import { FILM_ASPECT, footageKey, sizeFor } from "./shape";
-import { blockedSources, keepSources, photoOf, retryPlay, shareOf, sourceOf, stillComing } from "./sources";
+import { blockedSources, keepSources, photoOf, reelSourceOf, retryPlay, shareOf, sourceOf, stillComing } from "./sources";
 import { NO_FLOAT, currentStage, getStage, givePhoto, stageFailed, stageHeld, type Stage } from "./stage";
 
 /**
@@ -138,10 +140,12 @@ export const View: React.FC<ViewProps> = (props) => {
     if (failed) latest.current.onStatus?.({ error: failed });
   }, [ids, props.footage.id]);
 
-  // Wake the render loop whenever layers, parameters, footage, play state, or quality query changes.
+  // Wake the render loop whenever layers, parameters, footage, play state, compare state, or quality query changes.
+  const compareMode = props.compare?.mode ?? "off";
+  const compareSplit = props.compare?.split ?? 0.5;
   useEffect(() => {
     wakeRef.current?.();
-  }, [propKey, props.playing, searchNow]);
+  }, [propKey, props.playing, searchNow, compareMode, compareSplit, props.hidden]);
 
   // hidden: the canvas stays in the document and goes on drawing (the reel side draws from it),
   // only out of sight; the host is hidden, not the canvas, whose own visibility waits for a frame
@@ -241,6 +245,39 @@ export const View: React.FC<ViewProps> = (props) => {
     let rate = 0;
     let comingSaid = false;
     let disposed = false;
+    let lastCompareKey = "";
+    let lastInput: FrameInput | null = null;
+    let lastInfoAt = 0;
+    const compareArgs = (): [0 | 1 | 2, number] => {
+      if (latest.current.hidden) return [0, 0.5];
+      const c = latest.current.compare;
+      if (!c || c.mode === "off") return [0, 0.5];
+      return [c.mode === "before" ? 2 : 1, c.split];
+    };
+    const emitFrameInfo = (force = false) => {
+      const cb = latest.current.onFrameInfo;
+      if (!cb || !built) return;
+      const now = performance.now();
+      if (!force && now - lastInfoAt < 90) return;
+      lastInfoAt = now;
+      const f = latest.current.footage;
+      if (f.kind === "upload" && f.upload?.media === "image") {
+        cb({ progress: 0, frame: Math.max(0, drawn), total: 1, canSeek: false });
+        return;
+      }
+      const rs = reelSourceOf(f);
+      if (rs) {
+        const [a, b] = rs.bounds;
+        const total = Math.max(1, Math.round((b - a) * 30));
+        const prog = rs.progress;
+        cb({ progress: prog, frame: Math.round(prog * total), total, canSeek: true });
+        return;
+      }
+      const clipTotal = f.kind === "clip" ? Math.max(1, Math.round(((f.count ?? 97) * 30) / (f.fps || 24))) : (built.loop ?? 300);
+      const cur = Math.max(0, drawn);
+      const pos = cur % clipTotal;
+      cb({ progress: clipTotal > 1 ? pos / (clipTotal - 1) : 0, frame: pos, total: clipTotal, canSeek: true });
+    };
     /**
      * The status with the picture up: loading while some of the stack's footage is still coming (a
      * clip plays the frames it has meanwhile), with how much has come; else the frame rate.
@@ -357,6 +394,14 @@ export const View: React.FC<ViewProps> = (props) => {
       // Check previous GPU fence once per RAF tick (no high-frequency setTimeout polling)
       const gpuBusy = checkFence();
 
+      const [cMode, cSplit] = compareArgs();
+      const cKey = `${cMode}|${cSplit.toFixed(4)}`;
+      if (cKey !== lastCompareKey) {
+        lastCompareKey = cKey;
+        s.engine.setCompare(cMode, cSplit);
+        dirty = true;
+      }
+
       const t = debug.__engineAt !== undefined ? Math.max(0, Math.floor(debug.__engineAt)) : Math.min(drawn + 1, Math.floor(clock));
       if (t === drawn && !dirty) {
         if (times.length && now - times[times.length - 1] > 1500) {
@@ -389,7 +434,9 @@ export const View: React.FC<ViewProps> = (props) => {
           else if (!document.hidden) scheduleLater(60);
           return;
         }
+        s.engine.setCompare(cMode, cSplit);
         s.engine.render(input);
+        lastInput = input;
         watch(started, !fresh);
         fresh = false;
         told();
@@ -415,6 +462,7 @@ export const View: React.FC<ViewProps> = (props) => {
       // asked for now, not when its turn comes
       for (const f of built.uses) sourceOf(f);
       drawnStatus(built);
+      emitFrameInfo();
       if (running || busy) schedule();
       else if (comingSaid && !document.hidden) scheduleLater(100);
     };
@@ -427,7 +475,61 @@ export const View: React.FC<ViewProps> = (props) => {
       }
       schedule();
     };
+    const markDirtyAndWake = () => {
+      dirty = true;
+      wake();
+    };
     wakeRef.current = wake;
+    const unsubLut = subscribeCustomLut(markDirtyAndWake);
+    if (latest.current.controllerRef) {
+      latest.current.controllerRef.current = {
+        step: (delta: number) => {
+          const next = Math.max(0, Math.round(drawn < 0 ? 0 : drawn) + delta);
+          clock = next;
+          drawn = Math.max(-1, next - 1);
+          const f = latest.current.footage;
+          const rs = reelSourceOf(f);
+          if (rs) rs.stepFrames(delta, markDirtyAndWake);
+          dirty = true;
+          wake();
+          emitFrameInfo(true);
+        },
+        seek: (frac: number) => {
+          const clamped = Math.max(0, Math.min(1, frac));
+          const f = latest.current.footage;
+          const rs = reelSourceOf(f);
+          if (rs) {
+            rs.seekFraction(clamped, markDirtyAndWake);
+          } else {
+            const total = f.kind === "clip" ? Math.max(1, Math.round(((f.count ?? 97) * 30) / (f.fps || 24))) : (built?.loop ?? 300);
+            const target = Math.round(clamped * Math.max(1, total - 1));
+            clock = target;
+            drawn = target - 1;
+          }
+          dirty = true;
+          wake();
+          emitFrameInfo(true);
+        },
+        snapshot: () => {
+          if (!s || !s.canvas.width || !s.canvas.height) return null;
+          const [cMode, cSplit] = compareArgs();
+          if (cMode > 0 && lastInput) {
+            s.engine.setCompare(0, 0.5);
+            s.engine.render(lastInput);
+          }
+          const out = document.createElement("canvas");
+          out.width = s.canvas.width;
+          out.height = s.canvas.height;
+          out.getContext("2d")!.drawImage(s.canvas, 0, 0);
+          if (cMode > 0 && lastInput) {
+            s.engine.setCompare(cMode, cSplit);
+            s.engine.render(lastInput);
+          }
+          return out;
+        },
+        currentFrame: () => Math.max(0, drawn),
+      };
+    }
     schedule();
     // a video the browser would not play is asked again from a press on the stage: a gesture it counts
     const stageEl = host.current?.parentElement ?? host.current;
@@ -440,6 +542,8 @@ export const View: React.FC<ViewProps> = (props) => {
     return () => {
       disposed = true;
       wakeRef.current = null;
+      unsubLut();
+      if (latest.current.controllerRef) latest.current.controllerRef.current = null;
       cancelAnimationFrame(raf);
       window.clearTimeout(holdTimer);
       letGo();

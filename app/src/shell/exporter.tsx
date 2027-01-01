@@ -187,11 +187,14 @@ export const ExportPanel: React.FC<{
   /** The picture is cut by the centre now (fill): the panel says the file holds it whole. */
   cropped?: boolean;
   onStart: (j: Job) => void;
+  onExportStill?: (format: "png" | "jpeg") => void;
+  capturingStill?: boolean;
   onBack: () => void;
   onRetry: () => void;
   onClose: () => void;
-}> = ({ state, ability, footage, engine, reel, long: firstLong, aspect, cropped, onStart, onBack, onRetry, onClose }) => {
+}> = ({ state, ability, footage, engine, reel, long: firstLong, aspect, cropped, onStart, onExportStill, capturingStill = false, onBack, onRetry, onClose }) => {
   const { ui, filterName, lengthWords, translateRuntime } = useI18n();
+  const isPhoto = footage.kind === "upload" && footage.upload?.media === "image";
   const length = lengthOf(footage);
   const most = Math.min(EXPORT_MAX_SECONDS, length || EXPORT_MAX_SECONDS);
   const sizes = EXPORT_SIZES as readonly number[];
@@ -228,6 +231,19 @@ export const ExportPanel: React.FC<{
 
       {state.phase === "setup" ? (
         <>
+          {onExportStill && isPhoto ? (
+            <div className="export-still-box" data-export-still-box="">
+              <span className="export-layers-label">{ui.exportStillSection}</span>
+              <div className="bar-pair">
+                <BarButton primary disabled={capturingStill} onClick={() => onExportStill("png")} data={{ "data-export-still": "png" }}>
+                  {ui.exportStillPng}
+                </BarButton>
+                <BarButton disabled={capturingStill} onClick={() => onExportStill("jpeg")} data={{ "data-export-still": "jpeg" }}>
+                  {ui.exportStillJpg}
+                </BarButton>
+              </div>
+            </div>
+          ) : null}
           <Fact label={ui.fileFactLabel}>{ui.mp4Fps(FPS_OUT)}</Fact>
           <Dropdown
             label={ui.sizeLabel}
@@ -269,13 +285,26 @@ export const ExportPanel: React.FC<{
           </div>
           <p className="export-text">{ui.exportDeviceNote}</p>
           <BarButton
-            primary
+            primary={!isPhoto}
             disabled={!usable}
             onClick={() => onStart({ footage, engine, reel, width: size.width, height: size.height, from, to, sound: hasSound && sound })}
             data={{ "data-export-start": "" }}
           >
             {ui.render}
           </BarButton>
+          {onExportStill && !isPhoto ? (
+            <div className="export-still-box" data-export-still-box="">
+              <span className="export-layers-label">{ui.exportStillSection}</span>
+              <div className="bar-pair">
+                <BarButton disabled={capturingStill} onClick={() => onExportStill("png")} data={{ "data-export-still": "png" }}>
+                  {ui.exportStillPng}
+                </BarButton>
+                <BarButton disabled={capturingStill} onClick={() => onExportStill("jpeg")} data={{ "data-export-still": "jpeg" }}>
+                  {ui.exportStillJpg}
+                </BarButton>
+              </div>
+            </div>
+          ) : null}
           {ability === null ? (
             <p className="export-text">{ui.gettingReady}</p>
           ) : ability.ok ? null : (

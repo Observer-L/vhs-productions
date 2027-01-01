@@ -70,7 +70,7 @@ export const partOf = (spec: Spec, frame: number, scale: number, aspect = FILM_A
   const u = {
     ...u0,
     tube: look.room ? u0.tube : { ...u0.tube, uAspect: 1 / aspect },
-    final: { ...u0.final, uAspect: aspect >= 1 ? 1 / aspect : 1 },
+    final: { ...u0.final, uAspect: aspect >= 1 ? 1 / aspect : 1, uFrameAspect: 1 / aspect },
     room: u0.room ? { ...u0.room, uniforms: { ...u0.room.uniforms, uFrameAspect: 1 / aspect, uFrameW: 1920 * scale * Math.min(1, aspect) } } : u0.room,
   };
   const video = ref && look.video ? videoUniforms(look.video, frame, af) : null;
@@ -97,9 +97,13 @@ export const mixed = (a: Uniforms, b: Uniforms, k: number): Uniforms => {
   return out;
 };
 
-/** The bloom and final passes of a frame: one shot's, or two mixed as a transition says. */
-export const finishOf = (p: Plan): { bloom: number[]; final: Uniforms } =>
-  p.b ? { bloom: p.a.u.bloom.map((v, i) => v + (p.b!.u.bloom[i] - v) * p.mix), final: mixed(p.a.u.final, p.b.u.final, p.mix) } : { bloom: p.a.u.bloom, final: p.a.u.final };
+/** The bloom, final passes and optional 3D LUT id of a frame: one shot's, or two mixed as a transition says. */
+export const finishOf = (p: Plan): { bloom: number[]; final: Uniforms; lutId?: string } => {
+  const lutId = p.a.spec.look.lens?.lut?.id ?? p.b?.spec.look.lens?.lut?.id;
+  return p.b
+    ? { bloom: p.a.u.bloom.map((v, i) => v + (p.b!.u.bloom[i] - v) * p.mix), final: mixed(p.a.u.final, p.b.u.final, p.mix), ...(lutId ? { lutId } : {}) }
+    : { bloom: p.a.u.bloom, final: p.a.u.final, ...(lutId ? { lutId } : {}) };
+};
 
 /**
  * Frame `t` of the page (frames since the stack's effects or footage last changed): the frame of

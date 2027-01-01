@@ -56,14 +56,17 @@ const ONLY = arg("only", "") ? new Set(arg("only", "").split(",")) : null;
 const STACKS = Number(arg("stacks", 400));
 const SEED = Number(arg("seed", 8));
 
-/** The 49 effects of the engine side, as the brief lists them. */
+/** The 53 effects of the engine side (49 upstream + B18, B19, C12, C13). */
 const BRIEF = [
   ...Array.from({ length: 18 }, (_, i) => `A${String(i + 1).padStart(2, "0")}`),
   ...Array.from({ length: 10 }, (_, i) => `B${String(i + 7).padStart(2, "0")}`),
-  "C03", "C04", "C05", "C11",
+  "B18", "B19",
+  "C03", "C04", "C05", "C11", "C12", "C13",
   ...Array.from({ length: 10 }, (_, i) => `D${String(i + 1).padStart(2, "0")}`),
   ...Array.from({ length: 7 }, (_, i) => `E0${i + 1}`),
 ];
+/** New filters added after the legacy pre-stacks baseline. */
+const POST_LEGACY = new Set(["B18", "B19", "C12", "C13"]);
 /**
  * The reel side's 20 (its first 20, less F02 "Liquid line", taken out in eaec99d, and B17 "Worn
  * tape" added). Kept a number on purpose: counted from its own list it could not notice a filter
@@ -438,6 +441,7 @@ const regression = { plans: 0, differed: 0, settings: 0, first: [], reached: new
 const t1 = Date.now();
 for (const e of ENGINE_EFFECTS) {
   if (ONLY && !ONLY.has(e.id)) continue;
+  if (POST_LEGACY.has(e.id)) continue;
   for (const f of footagesOf(e))
     for (const [label, p0] of variants(e)) {
       const p = asBefore(e, label, p0);

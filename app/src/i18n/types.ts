@@ -27,6 +27,10 @@ export type UiStrings = {
   uploadLabel: string;
   uploadTitle: string;
   export: string;
+  undo: string;
+  undoTitle: string;
+  redo: string;
+  redoTitle: string;
 
   // quality names
   qualityNames: Record<"fast" | "light" | "standard" | "sharp", string>;
@@ -46,6 +50,8 @@ export type UiStrings = {
   clear: string;
   clearTitle: string;
   layerIdleSuffix: string;
+  layerMutedSuffix: string;
+  muteLayerAria: (name: string, muted: boolean) => string;
   removeLayerAria: (name: string) => string;
   remove: string;
   dropMoreHint: string;
@@ -57,6 +63,8 @@ export type UiStrings = {
   // saved presets panel
   presetsAria: string;
   presets: string;
+  presetsTabCurated: string;
+  presetsTabSaved: string;
   presetToggleAria: string;
   presetSave: string;
   presetSaveTitle: string;
@@ -107,6 +115,15 @@ export type UiStrings = {
   sliderValueAria: (label: string) => string;
   stretchStartAria: (label: string) => string;
   stretchEndAria: (label: string) => string;
+  resetParamAria: (label: string) => string;
+  resetParamTitle: string;
+  lutLoadButton: string;
+  lutClearButton: string;
+  lutLoadedHead: (title: string, size: number) => string;
+  lutLoadFailedHead: string;
+  lutClearedHead: string;
+  lutCustomEmpty: string;
+  lutPrivacyNote: string;
 
   // footage panel
   footage: string;
@@ -120,6 +137,8 @@ export type UiStrings = {
   noFootageOwn: string;
   noFootageNone: string;
   yourVideo: string;
+  yourPhoto: string;
+  photoBadge: string;
 
   // stage
   loadingFootageAria: string;
@@ -136,6 +155,22 @@ export type UiStrings = {
   fitPicture: string;
   fillSpace: string;
   dropToApply: string;
+  compareOff: string;
+  compareWipe: string;
+  compareBefore: string;
+  compareTitle: string;
+  compareBeforePill: string;
+  compareAfterPill: string;
+  compareHandleAria: string;
+  prevFrameAria: string;
+  prevFrameTitle: string;
+  nextFrameAria: string;
+  nextFrameTitle: string;
+  scrubberAria: string;
+  snapshotAria: string;
+  snapshotTitle: string;
+  snapshotSavedHead: (name: string) => string;
+  snapshotFailedHead: string;
 
   // upload & drop overlay
   notKeptHead: string;
@@ -155,6 +190,9 @@ export type UiStrings = {
   videoReplacedHead: (facts: string) => string;
   videoLoadedHead: (facts: string) => string;
   videoRemovedHead: string;
+  photoLoadedHead: (facts: string) => string;
+  photoReplacedHead: (facts: string) => string;
+  photoRemovedHead: string;
   dropYourVideo: string;
   dropStaysOnDevice: string;
   browserNoReason: string;
@@ -188,6 +226,9 @@ export type UiStrings = {
   exportLayersNone: string;
   exportDeviceNote: string;
   render: string;
+  exportStillSection: string;
+  exportStillPng: string;
+  exportStillJpg: string;
   gettingReady: string;
   exportRunningNote: string;
   download: string;

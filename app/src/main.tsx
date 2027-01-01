@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // @ts-expect-error -- @types/react-dom is not installed; createRoot is used as React 19 documents it
 import { createRoot } from "react-dom/client";
+import { getCustomLut, parseCubeLut, setCustomLut, subscribeCustomLut } from "../../engine/machina/gl/lut";
 import * as engineSide from "./engine";
 import { FOOTAGE, footageById } from "./footage";
 import { I18nProvider, LANGS, useI18n, type I18n, type Lang } from "./i18n";
 import {
+  CURATED_PRESETS,
   defaultPresetName,
   deletePreset,
   loadPresets,
@@ -16,11 +18,12 @@ import {
   savePresetsStorage,
   serializePresetsBundle,
   upsertPreset,
+  type CuratedPreset,
   type SavedPreset,
 } from "./presets";
 import * as reelSide from "./reel";
 import { Cassette } from "./shell/cassette";
-import { BarButton, cls, Dropdown, Slider, Switch, keyboardFocus } from "./shell/controls";
+import { BarButton, cls, Dropdown, ParamRow, Slider, Switch, keyboardFocus } from "./shell/controls";
 import { ExportPanel, ExportRunning, useExport } from "./shell/exporter";
 import { FootagePicker } from "./shell/footage";
 import { EffectList } from "./shell/list";
@@ -30,7 +33,7 @@ import { PresetsPanel } from "./shell/presets";
 import { Stage, type ViewMode } from "./shell/stage";
 import { DropOverlay, useUpload, type Said } from "./shell/upload";
 import * as S from "./stack";
-import { GROUPS, type EffectMeta, type FootageDef, type Layer, type Params, type Side } from "./types";
+import { GROUPS, type CompareState, type EffectMeta, type FootageDef, type Layer, type Params, type Side, type StageController } from "./types";
 import "./style.css";
 
 /**
@@ -157,6 +160,25 @@ const storedView = (): ViewMode => {
   }
 };
 
+const MAX_HISTORY = 50;
+type HistEntry = { screen: S.Screen; disabled: string[] };
+
+const cloneEntry = (screen: S.Screen, disabled: readonly string[]): HistEntry => ({
+  screen: {
+    ids: [...screen.ids],
+    selected: screen.selected,
+    footage: screen.footage,
+    params: Object.fromEntries(Object.entries(screen.params).map(([k, v]) => [k, { ...v }])),
+  },
+  disabled: [...disabled],
+});
+
+const stillFilename = (format: "png" | "jpeg", now = new Date()) => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `vhs-still-${stamp}.${format === "jpeg" ? "jpg" : "png"}`;
+};
+
 const App: React.FC = () => {
   const i18n = useI18n();
   const i18nRef = useRef(i18n);
@@ -164,12 +186,70 @@ const App: React.FC = () => {
   const { ui, lang, setLang, filterName, filterAbout, filterNote, groupName, paramLabel, optionLabel, paramHint } = i18n;
   const [boot] = useState(() => firstScreen(i18n));
   const [screen, setScreen] = useState<S.Screen>(boot.screen);
+  const [disabledIds, setDisabledIds] = useState<string[]>([]);
+  const disabledRef = useRef<string[]>(disabledIds);
+  disabledRef.current = disabledIds;
   /** What is on screen, known at once (before React has drawn it): a key pressed again moves on from here. */
   const cur = useRef(screen);
-  const commit = useCallback((next: S.Screen) => {
+  const historyRef = useRef<{ past: HistEntry[]; future: HistEntry[]; lastKey: string; lastAt: number }>({ past: [], future: [], lastKey: "", lastAt: 0 });
+  const [histMeta, setHistMeta] = useState({ undo: 0, redo: 0 });
+  const syncHistMeta = useCallback(() => {
+    setHistMeta({ undo: historyRef.current.past.length, redo: historyRef.current.future.length });
+  }, []);
+  const recordHistory = useCallback(
+    (coalesceKey = "") => {
+      const h = historyRef.current;
+      const now = performance.now();
+      if (coalesceKey && h.lastKey === coalesceKey && now - h.lastAt < 400 && h.past.length > 0) {
+        h.lastAt = now;
+        return;
+      }
+      h.past.push(cloneEntry(cur.current, disabledRef.current));
+      if (h.past.length > MAX_HISTORY) h.past.shift();
+      h.future.length = 0;
+      h.lastKey = coalesceKey;
+      h.lastAt = now;
+      syncHistMeta();
+    },
+    [syncHistMeta],
+  );
+  const commit = useCallback((next: S.Screen, nextDisabled?: string[]) => {
     cur.current = next;
     setScreen(next);
+    if (nextDisabled !== undefined) {
+      const idSet = new Set(next.ids);
+      const cleaned = nextDisabled.filter((id) => idSet.has(id));
+      disabledRef.current = cleaned;
+      setDisabledIds(cleaned);
+    } else if (disabledRef.current.length) {
+      const idSet = new Set(next.ids);
+      const cleaned = disabledRef.current.filter((id) => idSet.has(id));
+      if (cleaned.length !== disabledRef.current.length) {
+        disabledRef.current = cleaned;
+        setDisabledIds(cleaned);
+      }
+    }
   }, []);
+  const undo = useCallback(() => {
+    const h = historyRef.current;
+    const prev = h.past.pop();
+    if (!prev) return;
+    h.future.push(cloneEntry(cur.current, disabledRef.current));
+    if (h.future.length > MAX_HISTORY) h.future.shift();
+    h.lastKey = "";
+    commit(prev.screen, prev.disabled);
+    syncHistMeta();
+  }, [commit, syncHistMeta]);
+  const redo = useCallback(() => {
+    const h = historyRef.current;
+    const next = h.future.pop();
+    if (!next) return;
+    h.past.push(cloneEntry(cur.current, disabledRef.current));
+    if (h.past.length > MAX_HISTORY) h.past.shift();
+    h.lastKey = "";
+    commit(next.screen, next.disabled);
+    syncHistMeta();
+  }, [commit, syncHistMeta]);
   /**
    * The footage the visitor has (stack.ts, standInWhy): the tile they clicked, their video, or, until
    * they choose, what the first screen showed. A change of the filters never changes it: every stack
@@ -219,6 +299,14 @@ const App: React.FC = () => {
   const [view, setView] = useState<ViewMode>(storedView);
   /** The centre cuts the picture now (fill, in a cell of another shape): the export says the file holds it whole. */
   const [cut, setCut] = useState(false);
+  const [compare, setCompare] = useState<CompareState>({ mode: "off", split: 0.5 });
+  const [capturing, setCapturing] = useState(false);
+  const [customLutInfo, setCustomLutInfo] = useState(() => getCustomLut());
+  const lutInputRef = useRef<HTMLInputElement>(null);
+  const engineCtlRef = useRef<StageController | null>(null);
+  const reelCtlRef = useRef<StageController | null>(null);
+  const untreatedCtlRef = useRef<StageController | null>(null);
+  useEffect(() => subscribeCustomLut(() => setCustomLutInfo(getCustomLut())), []);
   const chooseView = (v: ViewMode) => {
     setView(v);
     try {
@@ -239,7 +327,7 @@ const App: React.FC = () => {
    * returned for the caller to say. (Always a fresh screen object: the picture is drawn again even
    * when the address does not change, as it must be for a new video.)
    */
-  const land = (next: S.Screen, said: string[] = [], tell = true): string | null => {
+  const land = (next: S.Screen, said: string[] = [], tell = true, nextDisabled?: string[]): string | null => {
     const why = i18nRef.current.standInWhyText(CAT, next.ids, chosen.current);
     const fresh = why !== null && why !== away.current;
     away.current = why;
@@ -250,7 +338,7 @@ const App: React.FC = () => {
         standing.current = fresh;
       } else if (!why && standing.current) say("");
     }
-    commit({ ...next, footage: S.fitFootage(CAT, next.ids, chosen.current) });
+    commit({ ...next, footage: S.fitFootage(CAT, next.ids, chosen.current) }, nextDisabled);
     return why;
   };
 
@@ -331,13 +419,14 @@ const App: React.FC = () => {
       if (r.why) say(i18nRef.current.explainWhy(CAT, r.why, r.ids));
       return;
     }
+    if (r.changed) recordHistory();
     land({ ...c, ids: r.ids, selected: r.id }, r.why ? [i18nRef.current.explainWhy(CAT, r.why, r.ids)] : []);
     // told once, the first time a click adds rather than shows
     if (byClick && r.changed && !r.why && !toldClick.current) {
       toldClick.current = true;
       say({ head: i18nRef.current.ui.addedToLayersHead, text: i18nRef.current.ui.addedToLayersText(CLICK_ADDS) });
     }
-  }, []);
+  }, [recordHistory]);
   /**
    * A row clicked: an applied filter has its layer selected; with fewer than CLICK_ADDS layers the
    * filter is shown in their place (the way to look through the library); with more it is added.
@@ -351,15 +440,17 @@ const App: React.FC = () => {
       return;
     }
     if (c.ids.length >= CLICK_ADDS) return add(e.id, undefined, true);
-    land(alone(c, e));
-  }, []);
+    recordHistory();
+    land(alone(c, e), [], true, []);
+  }, [add, commit, recordHistory]);
   const moveLayer = useCallback((id: string, at: number) => {
     const c = cur.current;
     const r = S.move(CAT, c.ids, id, at);
     const said = r.why ? [i18nRef.current.explainWhy(CAT, r.why, r.ids)] : [];
+    if (r.changed) recordHistory();
     if (r.changed || c.selected !== r.id) land({ ...c, ids: r.ids, selected: r.id }, said);
     else if (said.length) say(said[0]);
-  }, []);
+  }, [recordHistory]);
   /** A layer one place earlier or later in the order of application. */
   const nudge = (id: string, by: -1 | 1) => {
     const c = cur.current;
@@ -371,12 +462,25 @@ const App: React.FC = () => {
   const removeLayer = useCallback((id: string) => {
     const c = cur.current;
     const ids = S.remove(c.ids, id);
+    recordHistory();
     land({ ...c, ids, selected: S.selectedAfterRemoving(c.ids, id, c.selected) });
-  }, []);
+  }, [recordHistory]);
+  const toggleMuteLayer = useCallback((id: string) => {
+    const c = cur.current;
+    if (!c.ids.includes(id)) return;
+    recordHistory();
+    const prev = disabledRef.current;
+    const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+    commit(c, next);
+  }, [commit, recordHistory]);
   const clear = useCallback(() => {
     const c = cur.current;
-    if (c.ids.length) land({ ...c, ids: [], selected: null });
-  }, []);
+    if (c.ids.length) {
+      recordHistory();
+      setCompare((prev) => ({ ...prev, mode: "off" }));
+      land({ ...c, ids: [], selected: null }, [], true, []);
+    }
+  }, [recordHistory]);
   const selectLayer = useCallback((id: string) => {
     const c = cur.current;
     if (c.selected !== id && c.ids.includes(id)) commit({ ...c, selected: id });
@@ -385,6 +489,7 @@ const App: React.FC = () => {
     const c = cur.current;
     const e = CAT.byId.get(id);
     if (!e) return;
+    recordHistory(`param:${id}:${key}`);
     commit({ ...c, params: { ...c.params, [id]: { ...S.settingsOf(e, c.params[id]), [key]: v } } });
   };
   /** A tile clicked: that is the visitor's footage now. */
@@ -401,17 +506,30 @@ const App: React.FC = () => {
   }, []);
   const applyPreset = useCallback((preset: SavedPreset) => {
     const c = cur.current;
-    const { ids, params, whys } = resolvePreset(CAT, preset);
+    const { ids, params, disabled, whys } = resolvePreset(CAT, preset);
     if (!ids.length) return;
+    recordHistory();
     const nextParams: Record<string, Params> = { ...c.params, ...params };
-    const why = landRef.current({ ...c, ids, selected: ids[ids.length - 1] ?? null, params: nextParams }, [], false);
+    const why = landRef.current({ ...c, ids, selected: ids[ids.length - 1] ?? null, params: nextParams }, [], false, disabled);
     const notes = [...whys.map((w) => i18nRef.current.explainWhy(CAT, w, ids)), ...(why ? [why] : [])];
     say({ head: i18nRef.current.ui.presetAppliedHead(preset.name), text: notes.length ? notes.join(" ") : undefined });
     setPlaying(true);
-  }, [say]);
+  }, [recordHistory, say]);
+  const applyCurated = useCallback((preset: CuratedPreset) => {
+    const c = cur.current;
+    const { ids, params, whys } = resolvePreset(CAT, preset);
+    if (!ids.length) return;
+    recordHistory();
+    const nextParams: Record<string, Params> = { ...c.params, ...params };
+    const why = landRef.current({ ...c, ids, selected: ids[ids.length - 1] ?? null, params: nextParams }, [], false, []);
+    const notes = [...whys.map((w) => i18nRef.current.explainWhy(CAT, w, ids)), ...(why ? [why] : [])];
+    const title = preset.names[i18nRef.current.lang] ?? preset.names.en;
+    say({ head: i18nRef.current.ui.presetAppliedHead(title), text: notes.length ? notes.join(" ") : undefined });
+    setPlaying(true);
+  }, [recordHistory, say]);
   const savePresetNew = useCallback((name: string): boolean => {
     const c = cur.current;
-    const res = upsertPreset(CAT, presetsRef.current, { name, ids: c.ids, params: c.params });
+    const res = upsertPreset(CAT, presetsRef.current, { name, ids: c.ids, params: c.params, disabled: disabledRef.current });
     if (!res) return false;
     const ok = persistPresets(res.presets);
     if (!ok) {
@@ -423,7 +541,7 @@ const App: React.FC = () => {
   }, [persistPresets, say]);
   const overwritePreset = useCallback((preset: SavedPreset) => {
     const c = cur.current;
-    const res = upsertPreset(CAT, presetsRef.current, { id: preset.id, name: preset.name, ids: c.ids, params: c.params });
+    const res = upsertPreset(CAT, presetsRef.current, { id: preset.id, name: preset.name, ids: c.ids, params: c.params, disabled: disabledRef.current });
     if (!res) return;
     const ok = persistPresets(res.presets);
     if (!ok) say({ head: i18nRef.current.ui.presetStorageFailedHead, text: i18nRef.current.ui.presetStorageFailedText });
@@ -473,17 +591,23 @@ const App: React.FC = () => {
         say({ head: i18nRef.current.ui.presetImportFailedHead, text: i18nRef.current.ui.presetImportInvalidJson });
       });
   }, [persistPresets, say]);
+  const disabledSet = useMemo(() => new Set(disabledIds), [disabledIds]);
   const activePresetId = useMemo(
-    () => (presets.length ? presets.find((pr) => matchesPreset(CAT, pr, screen.ids, screen.params))?.id ?? null : null),
-    [presets, screen.ids, screen.params],
+    () => (presets.length ? presets.find((pr) => matchesPreset(CAT, pr, screen.ids, screen.params, disabledSet))?.id ?? null : null),
+    [presets, screen.ids, screen.params, disabledSet],
+  );
+  const activeCuratedId = useMemo(
+    () => CURATED_PRESETS.find((pr) => matchesPreset(CAT, pr, screen.ids, screen.params, disabledSet))?.id ?? null,
+    [screen.ids, screen.params, disabledSet],
   );
   const reset = useCallback(() => {
     const c = cur.current;
+    recordHistory();
     // every layer at its defaults; the first screen's layers at the first screen's settings
-    commit({ ...c, params: { ...c.params, ...S.resetParams(CAT, c.ids) } });
+    commit({ ...c, params: { ...c.params, ...S.resetParams(CAT, c.ids) } }, []);
     setMount((m) => m + 1);
     setPlaying(true);
-  }, [commit]);
+  }, [commit, recordHistory]);
   const selectLayerForPanel = useCallback((id: string) => {
     selectLayer(id);
     if (phoneRef.current) setTab("settings");
@@ -515,16 +639,59 @@ const App: React.FC = () => {
     [q, lang],
   );
 
+  const stepFrame = useCallback((delta: -1 | 1) => {
+    setPlaying(false);
+    if (engineCtlRef.current?.step) engineCtlRef.current.step(delta);
+    if (reelCtlRef.current?.step) reelCtlRef.current.step(delta);
+    if (untreatedCtlRef.current?.step) untreatedCtlRef.current.step(delta);
+  }, []);
+  const seekFrame = useCallback((frac: number) => {
+    if (engineCtlRef.current?.seek) engineCtlRef.current.seek(frac);
+    if (reelCtlRef.current?.seek) reelCtlRef.current.seek(frac);
+    if (untreatedCtlRef.current?.seek) untreatedCtlRef.current.seek(frac);
+  }, []);
+
+  const loadCubeFile = useCallback((file: File) => {
+    file
+      .text()
+      .then((text) => {
+        const parsed = parseCubeLut(text, file.name);
+        if ("error" in parsed) {
+          say({ head: i18nRef.current.ui.lutLoadFailedHead, text: parsed.error });
+          return;
+        }
+        setCustomLut(parsed.lut);
+        setParam("B19", "lut", "custom");
+        say({ head: i18nRef.current.ui.lutLoadedHead(parsed.lut.title, parsed.lut.size) });
+      })
+      .catch(() => {
+        say({ head: i18nRef.current.ui.lutLoadFailedHead });
+      });
+  }, [say]);
+
   // Up and down move through the list (as a click on a row does, while fewer than CLICK_ADDS layers
   // are applied; with more they only move the focus, since a click there would add) while the focus
   // is in the list or nowhere. Space plays and pauses unless the focus is in a text field or is
   // keyboard focus on a control (there Space keeps its own meaning); preventing it here also stops a
   // button that the mouse left focused from being pressed again by it.
+  // Cmd/Ctrl+Z & Cmd/Ctrl+Shift+Z / Ctrl+Y undo and redo; B toggles Before/After compare; [ and ] step one frame.
   const tookSpace = useRef(false);
   useEffect(() => {
     const on = (ev: KeyboardEvent) => {
       const el = document.activeElement;
-      if (ev.defaultPrevented || typing(el) || ev.metaKey || ev.ctrlKey || ev.altKey || running) return;
+      if (ev.defaultPrevented || typing(el) || running) return;
+      if ((ev.metaKey || ev.ctrlKey) && !ev.altKey) {
+        const k = ev.key.toLowerCase();
+        if (k === "z" && !ev.shiftKey) {
+          ev.preventDefault();
+          undo();
+        } else if ((k === "z" && ev.shiftKey) || k === "y") {
+          ev.preventDefault();
+          redo();
+        }
+        return;
+      }
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       const nowhere = !el || el === document.body || el === document.documentElement;
       if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && (nowhere || Boolean(el?.closest?.(".list")))) {
         if (!visible.length) return;
@@ -543,6 +710,17 @@ const App: React.FC = () => {
         tookSpace.current = true;
         // a held key repeats: it plays or pauses once
         if (!ev.repeat) setPlaying((p) => !p);
+      } else if ((ev.key === "b" || ev.key === "B") && !ev.repeat) {
+        if (cur.current.ids.some((id) => !disabledRef.current.includes(id))) {
+          ev.preventDefault();
+          setCompare((prev) => ({ ...prev, mode: prev.mode === "off" ? "before" : "off" }));
+        }
+      } else if (ev.key === "[") {
+        ev.preventDefault();
+        stepFrame(-1);
+      } else if (ev.key === "]") {
+        ev.preventDefault();
+        stepFrame(1);
       }
     };
     // the Space taken: its release does not press the button the mouse left focused either
@@ -557,11 +735,12 @@ const App: React.FC = () => {
       window.removeEventListener("keydown", on);
       window.removeEventListener("keyup", off);
     };
-  }, [visible, show, running]);
+  }, [visible, show, running, undo, redo, stepFrame]);
 
   // ------------------------------------------------------------------------------- the picture
-  const engineLayers = useLayers(screen.ids, screen.params, "engine");
-  const reelLayers = useLayers(screen.ids, screen.params, "reel");
+  const activeIds = useMemo(() => screen.ids.filter((id) => !disabledSet.has(id)), [screen.ids, disabledSet]);
+  const engineLayers = useLayers(activeIds, screen.params, "engine");
+  const reelLayers = useLayers(activeIds, screen.params, "reel");
   const footage = CAT.footageById.get(screen.footage) ?? footageById(S.fitFootage(CAT, screen.ids, null)) ?? FOOTAGE[0];
   const idlePrev = useRef<{ key: string; set: Set<string> }>({ key: "", set: new Set() });
   const idle = useMemo(() => {
@@ -595,6 +774,87 @@ const App: React.FC = () => {
       : footage.kind === "upload"
         ? footage.aspect
         : 16 / 9;
+
+  const captureStill = useCallback(
+    async (format: "png" | "jpeg" = "png") => {
+      if (capturing || running) return;
+      setCapturing(true);
+      try {
+        let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+        if (!reelLayers.length) {
+          canvas = engineLayers.length ? engineCtlRef.current?.snapshot?.() ?? null : untreatedCtlRef.current?.snapshot?.() ?? null;
+        } else if (SIDES.reel.offline) {
+          const underSnap = engineLayers.length ? engineCtlRef.current?.snapshot?.() ?? null : null;
+          let pic: HTMLCanvasElement | HTMLImageElement | null = underSnap;
+          if (!pic) {
+            const stageEl = document.querySelector<HTMLElement>("[data-reel-view]");
+            const v = stageEl?.querySelector("video");
+            const img = stageEl?.querySelector("img");
+            if (v && v.readyState >= 2 && v.videoWidth > 0) {
+              const c = document.createElement("canvas");
+              c.width = v.videoWidth;
+              c.height = v.videoHeight;
+              c.getContext("2d")!.drawImage(v, 0, 0);
+              pic = c;
+            } else if (img && img.complete && img.naturalWidth > 0) {
+              const c = document.createElement("canvas");
+              c.width = img.naturalWidth;
+              c.height = img.naturalHeight;
+              c.getContext("2d")!.drawImage(img, 0, 0);
+              pic = c;
+            }
+          }
+          const dim = S.exportSize(S.qualityLong(quality), aspect);
+          if (!pic) {
+            const blank = document.createElement("canvas");
+            blank.width = dim.width;
+            blank.height = dim.height;
+            pic = blank;
+          }
+          const off = await SIDES.reel.offline({
+            layers: reelLayers,
+            footage,
+            width: dim.width,
+            height: dim.height,
+            frames: 1,
+            from: 0,
+            under: engineLayers.length > 0,
+            footageAt: async () => pic!,
+          });
+          try {
+            const frameIdx = reelCtlRef.current?.currentFrame?.() ?? 0;
+            const rendered = await off.frame(frameIdx, pic, null);
+            const copy = document.createElement("canvas");
+            copy.width = rendered.width;
+            copy.height = rendered.height;
+            copy.getContext("2d")!.drawImage(rendered as CanvasImageSource, 0, 0);
+            canvas = copy;
+          } finally {
+            off.dispose();
+          }
+        }
+        if (!canvas || !(canvas instanceof HTMLCanvasElement)) throw new Error("No frame available.");
+        const mime = format === "jpeg" ? "image/jpeg" : "image/png";
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.94));
+        if (!blob) throw new Error("Could not encode image.");
+        const name = stillFilename(format);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        say({ head: i18nRef.current.ui.snapshotSavedHead(name) });
+      } catch (e) {
+        say({ head: i18nRef.current.ui.snapshotFailedHead, text: e instanceof Error ? e.message : undefined });
+      } finally {
+        setCapturing(false);
+      }
+    },
+    [aspect, capturing, engineLayers.length, footage, quality, reelLayers, running, say],
+  );
 
   const fromDrop = useCallback((e: React.DragEvent) => {
     const id = e.dataTransfer.getData(ROW_TYPE) || e.dataTransfer.getData("text/plain").trim();
@@ -685,17 +945,55 @@ const App: React.FC = () => {
           </button>
         </div>
       </header>
-      {selected.params.map((p) => (
-        <Control
-          key={`${selected.id}:${p.key}`}
-          p={p}
-          label={paramLabel(p.label)}
-          hint={paramHint(p.hint)}
-          optionLabel={optionLabel}
-          value={settings[p.key] ?? p.value}
-          onChange={(v) => setParam(selected.id, p.key, v)}
-        />
-      ))}
+      {selected.params.map((p) => {
+        const val = settings[p.key] ?? p.value;
+        const isModified = !S.sameValue(p, val, p.value);
+        const lbl = paramLabel(p.label);
+        return (
+          <ParamRow key={`${selected.id}:${p.key}`} label={lbl} paramKey={p.key} modified={isModified} onReset={() => setParam(selected.id, p.key, p.value)}>
+            <Control p={p} label={lbl} hint={paramHint(p.hint)} optionLabel={optionLabel} value={val} modified={isModified} onChange={(v) => setParam(selected.id, p.key, v)} />
+          </ParamRow>
+        );
+      })}
+      {selected.id === "B19" ? (
+        <div className="lut-box" data-lut-box="">
+          <div className="lut-box-head">
+            <span className="lut-box-name" data-lut-name="">
+              {customLutInfo ? `${customLutInfo.title} (${customLutInfo.size}³)` : ui.lutCustomEmpty}
+            </span>
+            {customLutInfo ? (
+              <button
+                type="button"
+                className="text-button"
+                data-lut-clear=""
+                onClick={() => {
+                  setCustomLut(null);
+                  if (String(settings.lut) === "custom") setParam("B19", "lut", "kodak2383");
+                  say({ head: ui.lutClearedHead });
+                }}
+              >
+                {ui.lutClearButton}
+              </button>
+            ) : null}
+          </div>
+          <BarButton onClick={() => lutInputRef.current?.click()} data={{ "data-lut-upload": "" }}>
+            {ui.lutLoadButton}
+          </BarButton>
+          <input
+            ref={lutInputRef}
+            type="file"
+            className="upload-input"
+            accept=".cube,.CUBE,text/plain"
+            data-lut-input=""
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) loadCubeFile(f);
+            }}
+          />
+          <p className="lut-box-note">{ui.lutPrivacyNote}</p>
+        </div>
+      ) : null}
       {selected.params.length ? null : <p className="settings-none">{ui.nothingToSet}</p>}
       <div className="about" data-about={selected.id}>
         <p className="about-text">{selectedAbout}</p>
@@ -717,6 +1015,14 @@ const App: React.FC = () => {
           <div className="wordmark">VHS.PRODUCTIONS</div>
         </div>
         <div className="top-actions">
+          <div className="top-history" role="group" aria-label={`${ui.undo} / ${ui.redo}`}>
+            <button type="button" className="bar top-icon-btn" data-undo="" disabled={running || histMeta.undo === 0} aria-label={ui.undo} title={ui.undoTitle} onClick={undo}>
+              <HistoryIcon dir="undo" />
+            </button>
+            <button type="button" className="bar top-icon-btn" data-redo="" disabled={running || histMeta.redo === 0} aria-label={ui.redo} title={ui.redoTitle} onClick={redo}>
+              <HistoryIcon dir="redo" />
+            </button>
+          </div>
           {langPicker}
           {phone ? null : qualityPicker}
           <BarButton onClick={up.pick} disabled={running || up.reading} data={{ "data-upload": "" }} label={ui.uploadLabel} title={ui.uploadTitle}>
@@ -734,11 +1040,13 @@ const App: React.FC = () => {
           ids={stableIds}
           selected={screen.selected}
           idle={idle}
+          disabled={disabledSet}
           drag={drag}
           overPicture={overPicture}
           message={message}
           touch={touch}
           onSelect={selectLayerForPanel}
+          onToggleMute={toggleMuteLayer}
           onRemove={removeLayer}
           onClear={clear}
           onReset={reset}
@@ -748,10 +1056,13 @@ const App: React.FC = () => {
         />
         <PresetsPanel
           presets={presets}
+          curated={CURATED_PRESETS}
           activeId={activePresetId}
+          activeCuratedId={activeCuratedId}
           canSave={stableIds.length > 0}
           defaultName={defaultPresetLabel}
           onApply={applyPreset}
+          onApplyCurated={applyCurated}
           onSaveNew={savePresetNew}
           onOverwrite={overwritePreset}
           onDelete={removePreset}
@@ -799,6 +1110,15 @@ const App: React.FC = () => {
           onView={phone ? undefined : chooseView}
           onCropped={setCut}
           reading={up.reading}
+          compare={compare}
+          onCompareChange={setCompare}
+          onStep={stepFrame}
+          onSeek={seekFrame}
+          onSnapshot={() => void captureStill("png")}
+          capturing={capturing}
+          engineCtlRef={engineCtlRef}
+          reelCtlRef={reelCtlRef}
+          untreatedCtlRef={untreatedCtlRef}
         />
       </main>
 
@@ -824,6 +1144,8 @@ const App: React.FC = () => {
             aspect={aspect}
             cropped={cut}
             onStart={exp.start}
+            onExportStill={(fmt) => void captureStill(fmt)}
+            capturingStill={capturing}
             onBack={closeExport}
             onRetry={exp.retry}
             onClose={closeExport}
@@ -864,6 +1186,16 @@ const Arrow: React.FC<{ left?: boolean }> = ({ left }) => (
   </svg>
 );
 
+const HistoryIcon: React.FC<{ dir: "undo" | "redo" }> = ({ dir }) => (
+  <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+    {dir === "undo" ? (
+      <path d="M4.8 4.2L2.2 6.8l2.6 2.6M2.6 6.8H8.5a3.3 3.3 0 0 1 0 6.6H6.5" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+    ) : (
+      <path d="M9.2 4.2l2.6 2.6-2.6 2.6M11.4 6.8H5.5a3.3 3.3 0 0 0 0 6.6h2" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+    )}
+  </svg>
+);
+
 /** One parameter of the selected filter: a slider, a dropdown or a switch. */
 const Control: React.FC<{
   p: EffectMeta["params"][number];
@@ -871,9 +1203,10 @@ const Control: React.FC<{
   hint?: string;
   optionLabel: (label: string) => string;
   value: Params[string];
+  modified?: boolean;
   onChange: (v: Params[string]) => void;
-}> = ({ p, label, hint, optionLabel, value, onChange }) => {
-  if (p.type === "toggle") return <Switch label={label} on={Boolean(value)} onChange={onChange} title={hint} data={{ "data-param": p.key, "data-kind": "toggle" }} />;
+}> = ({ p, label, hint, optionLabel, value, modified, onChange }) => {
+  if (p.type === "toggle") return <Switch label={label} on={Boolean(value)} onChange={onChange} title={hint} modified={modified} data={{ "data-param": p.key, "data-kind": "toggle" }} />;
   if (p.type === "select")
     return (
       <Dropdown
@@ -882,10 +1215,11 @@ const Control: React.FC<{
         choices={p.options.map((o) => ({ value: o.value, label: optionLabel(o.label) }))}
         onChange={onChange}
         title={hint}
+        modified={modified}
         data={{ "data-param": p.key, "data-kind": "select" }}
       />
     );
-  return <Slider p={p} label={label} hint={hint} value={Number(value)} onChange={onChange} />;
+  return <Slider p={p} label={label} hint={hint} value={Number(value)} modified={modified} onChange={onChange} />;
 };
 
 /**

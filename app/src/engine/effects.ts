@@ -1,8 +1,9 @@
-import { LENS, TUBE, type Cam, type Lens, type Plate, type Signal, type Tube } from "../../../engine/crt/gl/look";
+import { LENS, TUBE, type Cam, type Plate, type Signal, type Tube } from "../../../engine/crt/gl/look";
 import { COOL, ORANGE, SHUTTER, powerOn, thump, type Fx } from "../../../engine/crt/presets";
 import { E } from "../../../engine/lib/ease";
 import { frameAt, sequence, type Enter, type Frame, type Shot, type Spec, type Take } from "../../../engine/machina/film";
-import type { Ring } from "../../../engine/machina/gl/look";
+import type { Lens, Ring } from "../../../engine/machina/gl/look";
+import { LUT_CHOICES } from "../../../engine/machina/gl/lut";
 import type { PlaceName } from "../../../engine/machina/places";
 import { FILM_SHOTS } from "../../../engine/machina/shots";
 import { KIND, breathe, crt, flat, inPlace, onScreen, onScreens, partsOf, side, type Kind, type Screens, type View } from "../../../engine/machina/presets";
@@ -126,6 +127,10 @@ export type Recipe = {
    */
   tubeScale?: number;
   tubeDepth?: number;
+  /** Additive full-frame optical softness (px), combined on top of the active camera. */
+  defocusAdd?: number;
+  /** Organic handheld camera drift, breathing & micro-roll applied on top of the active camera. */
+  handheld?: { amount: number; speed: number; roll: number };
 };
 export type EngineEffect = EffectMeta & {
   /**
@@ -252,6 +257,8 @@ export const merge = (list: Recipe[]): Recipe => {
       delete R.cam;
       delete R.tubeScale;
       delete R.tubeDepth;
+      delete R.defocusAdd;
+      delete R.handheld;
     }
     // crt() lays the kind's own settings under R.tube: here only what earlier layers set of them goes
     if (r.kind !== undefined) {
@@ -286,6 +293,8 @@ export const merge = (list: Recipe[]): Recipe => {
       delete R.noPlate;
     }
     if (r.place) R.place = r.place;
+    if (r.defocusAdd !== undefined) R.defocusAdd = (R.defocusAdd ?? 0) + r.defocusAdd;
+    if (r.handheld) R.handheld = r.handheld;
   }
   return R;
 };
@@ -355,8 +364,31 @@ const shapeTube = (kind: Kind, R: Recipe): Partial<Tube> | undefined => {
  * sets (the stack's base recipe gives the clean camera, so `R.cam` is there unless an instrument
  * has just been told to forget it and given its own).
  */
+const applyCamMods = (cam: Cam, t: number, R: Pick<Recipe, "defocusAdd" | "handheld">): Cam => {
+  let out = cam;
+  if (R.defocusAdd && R.defocusAdd > 0) {
+    out = { ...out, defocus: (out.defocus ?? 0) + R.defocusAdd };
+  }
+  if (R.handheld && (R.handheld.amount > 0 || R.handheld.roll > 0)) {
+    const { amount, speed, roll } = R.handheld;
+    const sec = (t / 30) * speed;
+    const dx = (Math.sin(sec * 1.37) * 0.52 + Math.sin(sec * 3.11 + 1.4) * 0.31 + Math.sin(sec * 6.73 + 0.5) * 0.17) * 0.018 * amount;
+    const dy = (Math.cos(sec * 1.13 + 0.7) * 0.52 + Math.sin(sec * 2.89 + 2.1) * 0.31 + Math.cos(sec * 6.19 + 1.9) * 0.17) * 0.014 * amount;
+    const dRoll = (Math.sin(sec * 0.91 + 0.4) * 0.6 + Math.sin(sec * 2.47 + 1.8) * 0.4) * 1.35 * roll;
+    // gentle auto-zoom so handheld drift and roll never reveal black tube edges
+    const zoom = 1 + 0.045 * amount + 0.02 * roll;
+    out = {
+      ...out,
+      at: [out.at[0] + dx, out.at[1] + dy],
+      span: out.span / zoom,
+      roll: (out.roll ?? 0) + dRoll,
+    };
+  }
+  return out;
+};
+
 export const specOf = (g: FootageDef, t: number, R: Recipe, aspect = FILM_ASPECT, shift = 0): Spec => {
-  const cam = R.cam ?? breathe(flat(SPAN), t);
+  const cam = applyCamMods(R.cam ?? breathe(flat(SPAN), t), t, R);
   const kind = R.kind ?? "cells";
   const more = { signal: R.signal, tube: shapeTube(kind, R), lens: R.lens, tile: R.tile };
   if (R.instrument) {
@@ -467,8 +499,9 @@ const filmOf = (ls: Laid[], f: FootageDef) => {
  * after it (it is an instrument: it has its own tube and lens, and forgets those set before it), the
  * picture wall and the ring. The film's camera, its tube's kind and its framing are left as they are.
  */
-const overFilm = (s: Spec, before: Recipe, after: Recipe, all: Recipe): Spec => {
-  const look = { ...s.look, signal: { ...before.signal, ...s.look.signal, ...after.signal }, tube: { ...s.look.tube, ...after.tube }, lens: { ...s.look.lens, ...after.lens } };
+const overFilm = (s: Spec, before: Recipe, after: Recipe, all: Recipe, t: number): Spec => {
+  const cam = applyCamMods(s.look.cam, t, after);
+  const look = { ...s.look, cam, signal: { ...before.signal, ...s.look.signal, ...after.signal }, tube: { ...s.look.tube, ...after.tube }, lens: { ...s.look.lens, ...after.lens } };
   if (all.tile) look.tile = all.tile;
   const out: Spec = { ...s, look };
   if ("ring" in all) out.ring = all.ring;
@@ -515,7 +548,7 @@ const fromFilm = (ls: Laid[], at: number, f: FootageDef, aspect = FILM_ASPECT, s
   // `fit`, frame.ts), which fills the processor's picture; the figure's chain fits it itself
   const fitted = (v: Video): Video => (v.kind === "scan" ? { ...v, w: 1, x: 0.5, y: 0.5 } : fitVideo(v, f, aspect));
   const shotsAt = (now: number): Shot[] => {
-    const over = rest ? ((s: Spec) => overFilm(s, merge(recipes(ls.slice(0, at), now)), merge(recipes(ls.slice(at + 1), now)), merge(recipes(ls, now)))) : (s: Spec) => s;
+    const over = rest ? ((s: Spec) => overFilm(s, merge(recipes(ls.slice(0, at), now)), merge(recipes(ls.slice(at + 1), now)), merge(recipes(ls, now)), now)) : (s: Spec) => s;
     return [
       {
         ...played,
@@ -1174,6 +1207,63 @@ const B: EngineEffect[] = [
     },
     instrument("eye", EYE, (v, _t, p) => ({ ...v, bands: num(p, "bands") })),
   ),
+  entry(
+    {
+      id: "B18",
+      name: "Color grade",
+      about: "Primary film color grading applied after the tube: exposure stops, contrast, selective highlights and shadows, white balance warmth and tint, saturation and matte black lift.",
+      source: "engine/machina/gl/shaders.ts (final): uGradeOn, uGradeA, uGradeB; engine/machina/gl/look.ts Lens.grade",
+      film: "Color grading pass",
+      params: [
+        range("exposure", "Exposure (EV)", -2, 2, 0, 0.05, "Exposure adjustment in stops before tone mapping."),
+        range("contrast", "Contrast", -1, 1, 0, 0.01, "Expands or softens midtone contrast."),
+        range("highlights", "Highlights", -1, 1, 0, 0.01, "Recovers or lifts bright areas without clipping shadows."),
+        range("shadows", "Shadows", -1, 1, 0, 0.01, "Opens up or deepens shadow detail."),
+        range("warmth", "Warmth", -1, 1, 0, 0.01, "Shifts color temperature toward amber (+) or cool blue (-)."),
+        range("tint", "Tint", -1, 1, 0, 0.01, "Shifts green (-) toward magenta (+)."),
+        range("sat", "Saturation", 0, 2, 1, 0.01, "0 is monochrome, 1 unchanged, above 1 richer color."),
+        range("fade", "Matte lift", 0, 0.25, 0, 0.005, "Lifts deep blacks into a soft faded print floor."),
+      ],
+      footage: "m-eye",
+    },
+    (p) => ({
+      lens: {
+        grade: {
+          exposure: num(p, "exposure", 0),
+          contrast: num(p, "contrast", 0),
+          highlights: num(p, "highlights", 0),
+          shadows: num(p, "shadows", 0),
+          warmth: num(p, "warmth", 0),
+          tint: num(p, "tint", 0),
+          sat: num(p, "sat", 1),
+          fade: num(p, "fade", 0),
+        },
+      },
+    }),
+  ),
+  entry(
+    {
+      id: "B19",
+      name: "3D LUT",
+      about: "Hardware-accelerated WebGL 2 3D LUT color transform: choose one of five built-in cinema print stocks or load your own standard .cube LUT file locally.",
+      source: "engine/machina/gl/lut.ts; engine/machina/gl/shaders.ts (final): uLut, uLutSize, uLutStrength",
+      film: "Cinema print 3D LUTs (.cube)",
+      note: "Load any standard 3D .cube file from the controls panel to grade with your own LUT. Custom LUTs stay strictly in your browser.",
+      params: [
+        choice("lut", "LUT stock", [...LUT_CHOICES] as [string, string][], "kodak2383", "Pick a built-in print film LUT or load your own .cube file."),
+        range("strength", "Intensity", 0, 1, 0.85, 0.01, "Blends between the ungraded picture (0) and the full 3D LUT (1)."),
+      ],
+      footage: "m-eye",
+    },
+    (p) => ({
+      lens: {
+        lut: {
+          id: str(p, "lut") || "kodak2383",
+          strength: num(p, "strength", 0.85),
+        },
+      },
+    }),
+  ),
 ];
 
 // =========================================================== C. Lens, camera and print
@@ -1240,6 +1330,77 @@ const C: EngineEffect[] = [
       footage: "far",
     },
     (p) => ({ lens: { ca: num(p, "ca") } }),
+  ),
+  entry(
+    {
+      id: "C12",
+      name: "Black Pro-Mist & halation",
+      about: "An optical diffusion filter and film-base red halation: bright highlights bloom into a silky mist, hot edges spill a warm crimson-orange glow, shadows lift into gentle atmospheric haze and fine detail softens.",
+      source: "engine/machina/gl/shaders.ts (final): uHalation, uBloom; engine/crt/gl/look.ts Lens.bloom, Tube.halo, Cam.defocus",
+      film: "Optical diffusion & 35mm halation",
+      params: [
+        range("mist", "Pro-Mist glow", 0, 2, 0.75, 0.01, "Strength of the creamy diffusion glow around highlights."),
+        range("radius", "Glow radius (px)", 8, 120, 42, 1, "How wide the highlight diffusion spreads across the frame."),
+        range("halation", "Red halation", 0, 2, 0.55, 0.01, "Warm red-orange film-base scatter around hot highlights and specular edges."),
+        range("haze", "Shadow haze", 0, 0.25, 0.06, 0.005, "Milky veil scattered across the glass that softens deep blacks."),
+        range("softness", "Optical softness", 0, 6, 0.8, 0.1, "Subtle full-frame lens softening, like a 1/4 to 1/2 mist filter."),
+      ],
+      footage: "headon",
+    },
+    (p) => {
+      const haze = num(p, "haze", 0.06);
+      const softness = num(p, "softness", 0.8);
+      return {
+        tube: haze > 0 ? { halo: 0.06 + haze * 1.8 } : undefined,
+        lens: {
+          bloom: num(p, "mist", 0.75),
+          bloomRadius: num(p, "radius", 42),
+          bloomSpread: 1.85,
+          halation: num(p, "halation", 0.55),
+          lift: [haze * 0.14, haze * 0.13, haze * 0.16],
+        },
+        ...(softness > 0 ? { defocusAdd: softness } : {}),
+      };
+    },
+  ),
+  entry(
+    {
+      id: "C13",
+      name: "Cinema frame & handheld",
+      about: "Non-destructive cinema aspect matte bars (4:3, 1.66, 1.85, 2.00, 2.39 Scope) paired with organic handheld camera drift, breathing and subtle roll with automatic edge framing.",
+      source: "engine/machina/gl/shaders.ts (final): uBars; app/src/engine/effects.ts applyCamMods()",
+      film: "Cinema framing & handheld motion",
+      params: [
+        choice(
+          "bars",
+          "Aspect bars",
+          [
+            ["0", "off"],
+            ["1.33", "4:3 Academy (1.33:1)"],
+            ["1.66", "1.66:1 European"],
+            ["1.85", "1.85:1 Flat"],
+            ["2.00", "2.00:1 Univisium"],
+            ["2.39", "2.39:1 Scope"],
+          ],
+          "2.39",
+          "Non-destructive cinema matte bars over the frame.",
+        ),
+        range("handheld", "Handheld drift", 0, 2, 0.45, 0.01, "Organic handheld camera sway and breathing."),
+        range("speed", "Drift speed", 0.2, 3, 1, 0.05, "Pace of the handheld movement."),
+        range("roll", "Camera roll", 0, 2, 0.4, 0.01, "Subtle handheld horizon tilt."),
+      ],
+      footage: "chase",
+    },
+    (p) => {
+      const bars = Number(str(p, "bars")) || 0;
+      const amount = num(p, "handheld", 0.45);
+      const speed = num(p, "speed", 1);
+      const roll = num(p, "roll", 0.4);
+      return {
+        lens: { bars },
+        ...(amount > 0 || roll > 0 ? { handheld: { amount, speed, roll } } : {}),
+      };
+    },
   ),
 ];
 

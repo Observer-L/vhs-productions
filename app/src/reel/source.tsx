@@ -85,7 +85,7 @@ export type Moments = {
  */
 export type Feed =
   | { kind: "shot"; moments: Moments | null; start?: number }
-  | { kind: "upload"; url: string; duration: number; frames: number; aspect: number; moments: Moments | null; offset?: number };
+  | { kind: "upload"; url: string; duration: number; frames: number; aspect: number; media?: "video" | "image"; moments: Moments | null; offset?: number };
 
 export const FeedCtx = createContext<Feed>({ kind: "shot", moments: null });
 
@@ -123,6 +123,9 @@ export const SourceVideo: React.FC<VideoProps> = (props) => {
     return <Moment src={feed.moments.picture(ask)} style={style} />;
   }
   if (upload) {
+    if (upload.media === "image") {
+      return <img src={upload.url} alt="" style={{ ...style, objectFit: "cover" }} />;
+    }
     // the src keeps a fragment of its own, so Remotion does not append one that changes with every trim (see ./media.ts)
     return <OffthreadVideo {...props} src={`${upload.url}#upload`} trimBefore={uploadStep(trim + (upload.offset ?? 0), upload.frames)} style={style} />;
   }

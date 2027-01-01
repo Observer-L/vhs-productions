@@ -2,15 +2,15 @@
 
 <!-- Written by scripts/catalogue.mjs from the code. Do not edit: run `npm run catalogue`. -->
 
-69 filters: 49 are shaders that run in the WebGL 2 engine (`engine/`), 20 are browser filters, React components made of SVG and CSS filters (`app/src/reel/`). The same list as data: [filters.json](filters.json).
+73 filters: 53 are shaders that run in the WebGL 2 engine (`engine/`), 20 are browser filters, React components made of SVG and CSS filters (`app/src/reel/`). The same list as data: [filters.json](filters.json).
 
 Every filter has an id, a letter for its group and a number. The id is how a filter is named everywhere: in the editor's list, in a link, in the code and in a request to an agent ("put A13 and E03 on this clip").
 
 | Group | What is in it | Filters |
 |---|---|---|
 | **A** | Signal and tape faults | 18 |
-| **B** | Footage treatments | 17 |
-| **C** | Lens, camera and print | 11 |
+| **B** | Footage treatments | 19 |
+| **C** | Lens, camera and print | 13 |
 | **D** | Transitions | 10 |
 | **E** | Tube and screens | 8 |
 | **F** | One-offs | 5 |
@@ -332,6 +332,8 @@ The picture repeated across and down the tube, as an old video mixer could multi
 | [B15](#b15-stipple) | Stipple | shader | The picture as grain: a dot wherever a throw of dice falls under the brightness, thrown again every few frames, over a faint haze. The grains start blue and turn magenta and denser in a cycle that begins again every 40 frames. |
 | [B16](#b16-colour-lock-bands) | Colour-lock bands | shader | A tape that has lost its colour lock: bands of the picture in one colour only, red, green, blue or magenta, with a few lines of pure colour, drawn again every two frames. |
 | [B17](#b17-worn-tape) | Worn tape | browser | A worn VHS tape whose tracking keeps slipping: every few seconds the picture tears into noise and sheared lines and jumps out of vertical hold, then settles back into a soft, steady but worn copy with late colour, snow and lifted blacks. |
+| [B18](#b18-color-grade) | Color grade | shader | Primary film color grading applied after the tube: exposure stops, contrast, selective highlights and shadows, white balance warmth and tint, saturation and matte black lift. |
+| [B19](#b19-3d-lut) | 3D LUT | shader | Hardware-accelerated WebGL 2 3D LUT color transform: choose one of five built-in cinema print stocks or load your own standard .cube LUT file locally. |
 
 ### B01 Dots
 
@@ -594,6 +596,42 @@ A worn VHS tape whose tracking keeps slipping: every few seconds the picture tea
 | Vertical slip | `slip` | 0 to 1 | `0.34` | How far the picture jumps out of vertical hold as the tracking catches. 0 keeps it still. |
 | Wear | `wear` | 0 to 1 | `0.1` | How worn the picture is once it has settled: 0 is a steady copy, still soft and noisy as tape is. Above 0.1 a torn band keeps climbing it. |
 
+### B18 Color grade
+
+Primary film color grading applied after the tube: exposure stops, contrast, selective highlights and shadows, white balance warmth and tint, saturation and matte black lift.
+
+- Kind: shader filter (WebGL 2 engine)
+- Try it: [vhs.productions/#B18](https://www.vhs.productions/#B18)
+- Code: engine/machina/gl/shaders.ts (final): uGradeOn, uGradeA, uGradeB; engine/machina/gl/look.ts Lens.grade
+- Used in: Color grading pass
+
+| Setting | Key | Values | Default | |
+|---|---|---|---|---|
+| Exposure (EV) | `exposure` | -2 to 2 | `0` | Exposure adjustment in stops before tone mapping. |
+| Contrast | `contrast` | -1 to 1 | `0` | Expands or softens midtone contrast. |
+| Highlights | `highlights` | -1 to 1 | `0` | Recovers or lifts bright areas without clipping shadows. |
+| Shadows | `shadows` | -1 to 1 | `0` | Opens up or deepens shadow detail. |
+| Warmth | `warmth` | -1 to 1 | `0` | Shifts color temperature toward amber (+) or cool blue (-). |
+| Tint | `tint` | -1 to 1 | `0` | Shifts green (-) toward magenta (+). |
+| Saturation | `sat` | 0 to 2 | `1` | 0 is monochrome, 1 unchanged, above 1 richer color. |
+| Matte lift | `fade` | 0 to 0.25 | `0` | Lifts deep blacks into a soft faded print floor. |
+
+### B19 3D LUT
+
+Hardware-accelerated WebGL 2 3D LUT color transform: choose one of five built-in cinema print stocks or load your own standard .cube LUT file locally.
+
+Note: Load any standard 3D .cube file from the controls panel to grade with your own LUT. Custom LUTs stay strictly in your browser.
+
+- Kind: shader filter (WebGL 2 engine)
+- Try it: [vhs.productions/#B19](https://www.vhs.productions/#B19)
+- Code: engine/machina/gl/lut.ts; engine/machina/gl/shaders.ts (final): uLut, uLutSize, uLutStrength
+- Used in: Cinema print 3D LUTs (.cube)
+
+| Setting | Key | Values | Default | |
+|---|---|---|---|---|
+| LUT stock | `lut` | `kodak2383` (Kodak 2383), `fuji3513` (Fuji 3513DI), `bleach` (Bleach bypass), `tealorange` (Teal & orange), `vintage70s` (1970s warm print), `custom` (Custom .cube file), `none` (Off) | `kodak2383` | Pick a built-in print film LUT or load your own .cube file. |
+| Intensity | `strength` | 0 to 1 | `0.85` | Blends between the ungraded picture (0) and the full 3D LUT (1). |
+
 ## C. Lens, camera and print
 
 | Id | Name | Kind | What it does |
@@ -609,6 +647,8 @@ A worn VHS tape whose tracking keeps slipping: every few seconds the picture tea
 | [C09](#c09-rough-print-wear) | Rough print wear | browser | Wear printed into the picture: coarse grain, a scratched sheet lit over the picture and laid dark into it, and scratches down the gate that stay a few frames and then move. A new piece of the sheet every other frame. |
 | [C10](#c10-light-leak) | Light leak | browser | Daylight leaking in through a gap in the camera: it floods in from one edge, white where it is strongest, then yellow, orange and deep red as it thins, its edge bent by noise. A new leak comes every second, each from its own side. |
 | [C11](#c11-lens-chromatic-aberration) | Lens chromatic aberration | shader | The camera's lens fails to bring every colour to one size: red and blue land apart, not at all in the middle of the frame and most in its corners, so bright edges get a red fringe on one side and a blue one on the other. It acts on the light before exposure and grain. |
+| [C12](#c12-black-pro-mist--halation) | Black Pro-Mist & halation | shader | An optical diffusion filter and film-base red halation: bright highlights bloom into a silky mist, hot edges spill a warm crimson-orange glow, shadows lift into gentle atmospheric haze and fine detail softens. |
+| [C13](#c13-cinema-frame--handheld) | Cinema frame & handheld | shader | Non-destructive cinema aspect matte bars (4:3, 1.66, 1.85, 2.00, 2.39 Scope) paired with organic handheld camera drift, breathing and subtle roll with automatic edge framing. |
 
 ### C01 RGB split
 
@@ -769,6 +809,39 @@ The camera's lens fails to bring every colour to one size: red and blue land apa
 | Setting | Key | Values | Default | |
 |---|---|---|---|---|
 | Aberration | `ca` | 0 to 0.2 | `0.05` | Without this filter the lens has 0.016, red and blue about 12 px apart in the corners of a 1280-wide frame, and less when the camera is close to the tube. 0.05 is strong, about 36 px, and 0.1 is extreme. |
+
+### C12 Black Pro-Mist & halation
+
+An optical diffusion filter and film-base red halation: bright highlights bloom into a silky mist, hot edges spill a warm crimson-orange glow, shadows lift into gentle atmospheric haze and fine detail softens.
+
+- Kind: shader filter (WebGL 2 engine)
+- Try it: [vhs.productions/#C12](https://www.vhs.productions/#C12)
+- Code: engine/machina/gl/shaders.ts (final): uHalation, uBloom; engine/crt/gl/look.ts Lens.bloom, Tube.halo, Cam.defocus
+- Used in: Optical diffusion & 35mm halation
+
+| Setting | Key | Values | Default | |
+|---|---|---|---|---|
+| Pro-Mist glow | `mist` | 0 to 2 | `0.75` | Strength of the creamy diffusion glow around highlights. |
+| Glow radius (px) | `radius` | 8 to 120 | `42` | How wide the highlight diffusion spreads across the frame. |
+| Red halation | `halation` | 0 to 2 | `0.55` | Warm red-orange film-base scatter around hot highlights and specular edges. |
+| Shadow haze | `haze` | 0 to 0.25 | `0.06` | Milky veil scattered across the glass that softens deep blacks. |
+| Optical softness | `softness` | 0 to 6 | `0.8` | Subtle full-frame lens softening, like a 1/4 to 1/2 mist filter. |
+
+### C13 Cinema frame & handheld
+
+Non-destructive cinema aspect matte bars (4:3, 1.66, 1.85, 2.00, 2.39 Scope) paired with organic handheld camera drift, breathing and subtle roll with automatic edge framing.
+
+- Kind: shader filter (WebGL 2 engine)
+- Try it: [vhs.productions/#C13](https://www.vhs.productions/#C13)
+- Code: engine/machina/gl/shaders.ts (final): uBars; app/src/engine/effects.ts applyCamMods()
+- Used in: Cinema framing & handheld motion
+
+| Setting | Key | Values | Default | |
+|---|---|---|---|---|
+| Aspect bars | `bars` | `0` (off), `1.33` (4:3 Academy (1.33:1)), `1.66` (1.66:1 European), `1.85` (1.85:1 Flat), `2.00` (2.00:1 Univisium), `2.39` (2.39:1 Scope) | `2.39` | Non-destructive cinema matte bars over the frame. |
+| Handheld drift | `handheld` | 0 to 2 | `0.45` | Organic handheld camera sway and breathing. |
+| Drift speed | `speed` | 0.2 to 3 | `1` | Pace of the handheld movement. |
+| Camera roll | `roll` | 0 to 2 | `0.4` | Subtle handheld horizon tilt. |
 
 ## D. Transitions
 

@@ -203,7 +203,7 @@ const Tile: React.FC<{
       }}
     >
       <span className="footage-picture">
-        {state === "failed" ? null : f.kind === "upload" ? (
+        {state === "failed" ? null : f.kind === "upload" && f.upload?.media !== "image" ? (
           <video
             key={src}
             className="footage-img"
@@ -221,6 +221,7 @@ const Tile: React.FC<{
           />
         ) : (
           <img
+            key={src}
             className="footage-img"
             src={src}
             alt=""

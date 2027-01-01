@@ -22,11 +22,11 @@ export const aspect = (_layers: Layer[], footage: FootageDef): number => {
   return u && u.width > 0 && u.height > 0 ? u.width / u.height : FILM_ASPECT;
 };
 
-/** The visitor's video as the composition gets it (null for any other footage). */
+/** The visitor's video or photo as the composition gets it (null for any other footage). */
 export const feedOf = (footage: FootageDef, moments: Feed["moments"] = null): Feed => {
   const u = footage.kind === "upload" ? footage.upload : undefined;
   if (!u) return { kind: "shot", moments };
-  return { kind: "upload", url: u.url, duration: u.duration, frames: uploadFrames(u.duration), aspect: u.width > 0 && u.height > 0 ? u.width / u.height : FILM_ASPECT, moments };
+  return { kind: "upload", url: u.url, duration: u.duration, frames: uploadFrames(u.duration), aspect: u.width > 0 && u.height > 0 ? u.width / u.height : FILM_ASPECT, media: u.media, moments };
 };
 
 /**

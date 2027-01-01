@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import { findPresetByName, normalizePresetName, type SavedPreset } from "../presets";
+import { findPresetByName, normalizePresetName, type CuratedPreset, type SavedPreset } from "../presets";
 import { cls, keyboardFocus } from "./controls";
 
 /**
@@ -64,18 +64,22 @@ const summaryOf = (ids: readonly string[]) => (ids.length <= 2 ? ids.join("+") :
 
 export const PresetsPanel: React.FC<{
   presets: readonly SavedPreset[];
+  curated: readonly CuratedPreset[];
   activeId: string | null;
+  activeCuratedId: string | null;
   canSave: boolean;
   defaultName: string;
   onApply: (preset: SavedPreset) => void;
+  onApplyCurated: (preset: CuratedPreset) => void;
   onSaveNew: (name: string) => boolean;
   onOverwrite: (preset: SavedPreset) => void;
   onDelete: (preset: SavedPreset) => void;
   onExport: () => void;
   onImport: (file: File) => void;
-}> = React.memo(({ presets, activeId, canSave, defaultName, onApply, onSaveNew, onOverwrite, onDelete, onExport, onImport }) => {
-  const { ui } = useI18n();
+}> = React.memo(({ presets, curated, activeId, activeCuratedId, canSave, defaultName, onApply, onApplyCurated, onSaveNew, onOverwrite, onDelete, onExport, onImport }) => {
+  const { ui, lang } = useI18n();
   const [open, setOpen] = useState(() => presets.length > 0);
+  const [mode, setMode] = useState<"curated" | "saved">(() => (presets.length > 0 ? "saved" : "curated"));
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -102,6 +106,7 @@ export const PresetsPanel: React.FC<{
   const startAdding = () => {
     if (!canSave) return;
     setOpen(true);
+    setMode("saved");
     setConfirmDeleteId(null);
     setDraft(defaultName);
     setAdding(true);
@@ -119,11 +124,13 @@ export const PresetsPanel: React.FC<{
     if (onSaveNew(finalName)) {
       setAdding(false);
       setDraft("");
+      setMode("saved");
       setOpen(true);
     }
   };
 
   const matchingExisting = adding ? findPresetByName(presets, draft || defaultName) : undefined;
+  const totalCount = presets.length + curated.length;
 
   return (
     <section className={cls("panel", "panel-presets", open && "is-open")} data-presets="" aria-label={ui.presetsAria}>
@@ -141,7 +148,7 @@ export const PresetsPanel: React.FC<{
         >
           <span className="list-label">{ui.presets}</span>
           <span className="list-count" data-presets-count="">
-            {presets.length}
+            {totalCount}
           </span>
           <Chevron />
         </button>
@@ -190,12 +197,46 @@ export const PresetsPanel: React.FC<{
             const f = e.target.files?.[0];
             e.target.value = "";
             if (f) {
+              setMode("saved");
               setOpen(true);
               onImport(f);
             }
           }}
         />
       </header>
+
+      {open ? (
+        <div className="presets-tabs" role="tablist" data-presets-tabs="">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "curated"}
+            className={cls("presets-tab", mode === "curated" && "is-on")}
+            data-presets-tab="curated"
+            onClick={() => {
+              setConfirmDeleteId(null);
+              setMode("curated");
+            }}
+          >
+            <span>{ui.presetsTabCurated}</span>
+            <span className="presets-tab-count">{curated.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "saved"}
+            className={cls("presets-tab", mode === "saved" && "is-on")}
+            data-presets-tab="saved"
+            onClick={() => {
+              setConfirmDeleteId(null);
+              setMode("saved");
+            }}
+          >
+            <span>{ui.presetsTabSaved}</span>
+            <span className="presets-tab-count">{presets.length}</span>
+          </button>
+        </div>
+      ) : null}
 
       {adding ? (
         <form className="preset-form" data-preset-form="" onSubmit={submitSave}>
@@ -223,8 +264,36 @@ export const PresetsPanel: React.FC<{
       ) : null}
 
       {open ? (
-        <div className="presets-rows" data-presets-list="">
-          {presets.length ? (
+        <div className="presets-rows" data-presets-list={mode}>
+          {mode === "curated" ? (
+            curated.map((pr) => {
+              const isSelected = pr.id === activeCuratedId;
+              const title = pr.names[lang] ?? pr.names.en;
+              const subtitle = pr.notes[lang] ?? pr.notes.en;
+              return (
+                <div key={pr.id} className={cls("preset-row", "is-curated", isSelected && "is-selected")} data-curated-row={pr.id}>
+                  <div
+                    className="preset-main"
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    data-curated-preset={pr.id}
+                    title={`${title} · ${subtitle} (${pr.ids.join(" + ")})`}
+                    onClick={() => onApplyCurated(pr)}
+                    onKeyDown={(ev) => {
+                      if (ev.key === "Enter" || (ev.key === " " && keyboardFocus(ev.currentTarget))) {
+                        ev.preventDefault();
+                        onApplyCurated(pr);
+                      }
+                    }}
+                  >
+                    <span className="preset-name">{title}</span>
+                    <span className="preset-summary">{summaryOf(pr.ids)}</span>
+                  </div>
+                </div>
+              );
+            })
+          ) : presets.length ? (
             presets.map((pr) => {
               const isSelected = pr.id === activeId;
               const isConfirming = confirmDeleteId === pr.id;

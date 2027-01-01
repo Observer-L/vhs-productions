@@ -70,11 +70,13 @@ const shown = new WeakSet<HTMLVideoElement>();
 
 const aspectOfCanvas = (c: HTMLCanvasElement | undefined) => (c && c.width > 0 && c.height > 0 ? c.width / c.height : FILM_ASPECT);
 
-export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onStatus }) => {
+export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onStatus, onFrameInfo, controllerRef }) => {
   const player = useRef<PlayerRef>(null);
   const box = useRef<HTMLDivElement>(null);
   const report = useRef(onStatus);
   report.current = onStatus;
+  const reportFrame = useRef(onFrameInfo);
+  reportFrame.current = onFrameInfo;
   const playingNow = useRef(playing);
   playingNow.current = playing;
   const live = under ?? null;
@@ -142,9 +144,20 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
     let fps: number | undefined;
     let playerError: string | undefined;
     let last = "";
+    let lastInfoAt = 0;
+    const emitFrame = (f: number, force = false) => {
+      const cb = reportFrame.current;
+      if (!cb || live) return;
+      const now = performance.now();
+      if (!force && now - lastInfoAt < 90) return;
+      lastInfoAt = now;
+      const canSeek = !(footage.kind === "upload" && footage.upload?.media === "image");
+      cb({ progress: duration > 1 ? f / (duration - 1) : 0, frame: f, total: duration, canSeek });
+    };
     const onFrame = (e: { detail: { frame: number } }) => {
       frames++;
       clock.current.frame = e.detail.frame;
+      emitFrame(e.detail.frame);
     };
     const onError = (e: { detail: { error: Error } }) => {
       playerError = `${ids.join(" + ")}: ${e.detail.error?.message ?? String(e.detail.error)}`;
@@ -152,6 +165,24 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
     pl?.addEventListener("frameupdate", onFrame);
     pl?.addEventListener("error", onError);
     (window as unknown as { __reelPlayer?: PlayerRef | null }).__reelPlayer = pl;
+    if (controllerRef) {
+      controllerRef.current = {
+        step: (delta: number) => {
+          const cur = clock.current.frame;
+          const next = (((cur + delta) % duration) + duration) % duration;
+          pl?.seekTo(next);
+          clock.current.frame = next;
+          emitFrame(next, true);
+        },
+        seek: (frac: number) => {
+          const next = Math.round(Math.max(0, Math.min(1, frac)) * Math.max(1, duration - 1));
+          pl?.seekTo(next);
+          clock.current.frame = next;
+          emitFrame(next, true);
+        },
+        currentFrame: () => clock.current.frame,
+      };
+    }
     const tick = () => {
       if (document.hidden) return;
       const now = performance.now();
@@ -197,6 +228,7 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
     const timer = window.setInterval(tick, POLL);
     return () => {
       window.clearInterval(timer);
+      if (controllerRef) controllerRef.current = null;
       pl?.removeEventListener("frameupdate", onFrame);
       pl?.removeEventListener("error", onError);
     };

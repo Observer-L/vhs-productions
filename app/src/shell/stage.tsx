@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { bufferedShare } from "../buffered";
 import { footageUrl } from "../footage";
 import { useI18n } from "../i18n";
-import type { FootageDef, Layer, LivePicture, Side, ViewStatus } from "../types";
+import type { CompareState, FootageDef, FrameInfo, Layer, LivePicture, Side, StageController, ViewStatus } from "../types";
 import { cls } from "./controls";
 
 /**
@@ -150,18 +150,27 @@ const Loader: React.FC<{ active: boolean; share?: number; load: string }> = ({ a
  * loaded. A file can fail, or come, before the first effect runs: what its element heard is kept
  * (with the address it heard it for), so the effect does not cover a failure with "loading".
  */
-const Untreated: React.FC<{ footage: FootageDef; playing: boolean; onStatus: (s: ViewStatus) => void }> = ({ footage, playing, onStatus }) => {
+const Untreated: React.FC<{
+  footage: FootageDef;
+  playing: boolean;
+  onStatus: (s: ViewStatus) => void;
+  onFrameInfo?: (info: FrameInfo) => void;
+  controllerRef?: React.MutableRefObject<StageController | null>;
+}> = ({ footage, playing, onStatus, onFrameInfo, controllerRef }) => {
   const { ui } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const [frame, setFrame] = useState(0);
-  const live = useRef({ playing, onStatus });
-  live.current = { playing, onStatus };
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+  const live = useRef({ playing, onStatus, onFrameInfo });
+  live.current = { playing, onStatus, onFrameInfo };
   /** The last load or error the element heard, and for which address. */
   const heard = useRef<{ src: string | null; ok: boolean } | null>(null);
   const failure = footage.kind === "upload" ? ui.untreatedUploadError : ui.untreatedSampleError;
-  /** Played as a video: a reel shot or the visitor's video. */
-  const moving = footage.kind === "reel" || footage.kind === "upload";
+  const isPhoto = footage.kind === "upload" && footage.upload?.media === "image";
+  /** Played as a video: a reel shot or the visitor's video (not a still photo). */
+  const moving = !isPhoto && (footage.kind === "reel" || footage.kind === "upload");
 
   useEffect(() => {
     const v = video.current;
@@ -170,14 +179,26 @@ const Untreated: React.FC<{ footage: FootageDef; playing: boolean; onStatus: (s:
     if ((h && !h.ok) || (moving && v?.error)) live.current.onStatus({ error: failure });
     // (another shot of the same clip keeps the file it has: no new loadeddata comes for it)
     else if (!h?.ok && (!moving || !v || v.readyState < 2)) live.current.onStatus({ loading: true });
+    if (isPhoto) {
+      live.current.onFrameInfo?.({ progress: 0, frame: 0, total: 1, canSeek: false });
+    }
     if (!moving || !v) return;
     const t0 = footage.kind === "upload" ? 0 : (footage.t0 ?? 0) + 0.05;
     const t1 = footage.kind === "upload" ? Math.max(0.05, (footage.upload?.duration ?? 1) - 0.05) : (footage.t1 ?? 1) - 0.1;
     let raf = 0;
     let asking = false;
+    let lastInfoAt = 0;
     const keep = () => {
       raf = requestAnimationFrame(keep);
       if (v.readyState >= 1 && (v.ended || v.currentTime >= t1 || v.currentTime < t0 - 0.2)) v.currentTime = t0;
+      const now = performance.now();
+      if (live.current.onFrameInfo && v.readyState >= 1 && now - lastInfoAt >= 90) {
+        lastInfoAt = now;
+        const span = Math.max(0.05, t1 - t0);
+        const prog = Math.max(0, Math.min(1, (v.currentTime - t0) / span));
+        const total = Math.max(1, Math.round(span * 30));
+        live.current.onFrameInfo({ progress: prog, frame: Math.round(prog * total), total, canSeek: true });
+      }
       if (!live.current.playing) {
         if (!v.paused) v.pause();
         return;
@@ -192,14 +213,82 @@ const Untreated: React.FC<{ footage: FootageDef; playing: boolean; onStatus: (s:
     };
     raf = requestAnimationFrame(keep);
     return () => cancelAnimationFrame(raf);
-  }, [footage]);
+  }, [footage, isPhoto, moving]);
 
   useEffect(() => {
-    if (moving || !playing) return;
+    if (moving || isPhoto) return;
     const n = Math.max(1, footage.count ?? 97);
-    const id = window.setInterval(() => setFrame((f) => (f + 1) % n), 1000 / (footage.fps || 24));
+    live.current.onFrameInfo?.({ progress: n > 1 ? frameRef.current / (n - 1) : 0, frame: frameRef.current, total: n, canSeek: true });
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      setFrame((f) => {
+        const next = (f + 1) % n;
+        live.current.onFrameInfo?.({ progress: n > 1 ? next / (n - 1) : 0, frame: next, total: n, canSeek: true });
+        return next;
+      });
+    }, 1000 / (footage.fps || 24));
     return () => window.clearInterval(id);
-  }, [footage, playing]);
+  }, [footage, playing, moving, isPhoto]);
+
+  useEffect(() => {
+    if (!controllerRef) return;
+    controllerRef.current = {
+      step: (delta: number) => {
+        if (isPhoto) return;
+        if (moving && video.current) {
+          const v = video.current;
+          const t0 = footage.kind === "upload" ? 0 : (footage.t0 ?? 0) + 0.05;
+          const t1 = footage.kind === "upload" ? Math.max(0.05, (footage.upload?.duration ?? 1) - 0.05) : (footage.t1 ?? 1) - 0.1;
+          const dt = delta / (footage.fps || 24);
+          v.currentTime = Math.max(t0, Math.min(t1 - 0.02, v.currentTime + dt));
+          const span = Math.max(0.05, t1 - t0);
+          const prog = Math.max(0, Math.min(1, (v.currentTime - t0) / span));
+          const total = Math.max(1, Math.round(span * 30));
+          live.current.onFrameInfo?.({ progress: prog, frame: Math.round(prog * total), total, canSeek: true });
+        } else {
+          const n = Math.max(1, footage.count ?? 97);
+          setFrame((f) => {
+            const next = (((f + delta) % n) + n) % n;
+            live.current.onFrameInfo?.({ progress: n > 1 ? next / (n - 1) : 0, frame: next, total: n, canSeek: true });
+            return next;
+          });
+        }
+      },
+      seek: (frac: number) => {
+        if (isPhoto) return;
+        const clamped = Math.max(0, Math.min(1, frac));
+        if (moving && video.current) {
+          const v = video.current;
+          const t0 = footage.kind === "upload" ? 0 : (footage.t0 ?? 0) + 0.05;
+          const t1 = footage.kind === "upload" ? Math.max(0.05, (footage.upload?.duration ?? 1) - 0.05) : (footage.t1 ?? 1) - 0.1;
+          v.currentTime = t0 + clamped * Math.max(0, t1 - t0 - 0.02);
+          const total = Math.max(1, Math.round((t1 - t0) * 30));
+          live.current.onFrameInfo?.({ progress: clamped, frame: Math.round(clamped * total), total, canSeek: true });
+        } else {
+          const n = Math.max(1, footage.count ?? 97);
+          const next = Math.round(clamped * Math.max(0, n - 1));
+          setFrame(next);
+          live.current.onFrameInfo?.({ progress: clamped, frame: next, total: n, canSeek: true });
+        }
+      },
+      snapshot: () => {
+        const el = moving ? video.current : picture.current;
+        if (!el) return null;
+        const w = moving ? (el as HTMLVideoElement).videoWidth : (el as HTMLImageElement).naturalWidth;
+        const h = moving ? (el as HTMLVideoElement).videoHeight : (el as HTMLImageElement).naturalHeight;
+        if (!(w > 0 && h > 0)) return null;
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        c.getContext("2d")!.drawImage(el, 0, 0, w, h);
+        return c;
+      },
+      currentFrame: () => frameRef.current,
+    };
+    return () => {
+      controllerRef.current = null;
+    };
+  }, [controllerRef, footage, isPhoto, moving]);
 
   const loaded = (e: React.SyntheticEvent<HTMLElement>) => {
     heard.current = { src: e.currentTarget.getAttribute("src"), ok: true };
@@ -231,7 +320,15 @@ const Untreated: React.FC<{ footage: FootageDef; playing: boolean; onStatus: (s:
       onError={failed}
     />
   ) : (
-    <img ref={picture} className="untreated" src={footageUrl(footage, frame % Math.max(1, footage.count ?? 97))} alt="" onLoad={loaded} onError={failed} draggable={false} />
+    <img
+      ref={picture}
+      className="untreated"
+      src={isPhoto ? (footage.upload?.url ?? "") : footageUrl(footage, frame % Math.max(1, footage.count ?? 97))}
+      alt=""
+      onLoad={loaded}
+      onError={failed}
+      draggable={false}
+    />
   );
 };
 
@@ -278,6 +375,31 @@ const FitIcon: React.FC = () => (
   </svg>
 );
 
+const StepIcon: React.FC<{ dir: -1 | 1 }> = ({ dir }) => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+    {dir < 0 ? (
+      <path d="M2.5 2.2v7.6M9.5 2.5L4.8 6l4.7 3.5V2.5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    ) : (
+      <path d="M9.5 2.2v7.6M2.5 2.5L7.2 6l-4.7 3.5V2.5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    )}
+  </svg>
+);
+
+const CompareIcon: React.FC = () => (
+  <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+    <rect x="1.5" y="2.5" width="11" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    <path d="M7 1v12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    <path d="M1.5 4c0-.8.7-1.5 1.5-1.5H7v9H3c-.8 0-1.5-.7-1.5-1.5V4z" fill="currentColor" opacity="0.28" />
+  </svg>
+);
+
+const CameraIcon: React.FC = () => (
+  <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+    <path d="M2 4.3a1.3 1.3 0 0 1 1.3-1.3h1.2l.7-1.1h3.6l.7 1.1h1.2A1.3 1.3 0 0 1 12 4.3v6.2a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 10.5V4.3z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    <circle cx="7" cy="7.3" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+  </svg>
+);
+
 /** Whether a picture of this shape, filling a cell of that size, is cut (by more than a hair). */
 export const cropped = (aspect: number, width: number, height: number) => width > 0 && height > 0 && Math.abs(Math.log(width / height / aspect)) > 0.01;
 
@@ -310,7 +432,48 @@ export const Stage: React.FC<{
   onCropped?: (cut: boolean) => void;
   /** A visitor's video is being read (upload.tsx): the loader shows, its share not known. */
   reading?: boolean;
-}> = ({ engine, reel, engineLayers, reelLayers, footage, playing, onPlay, mount, taking, onOver, onDrop, dropped, accepts, exporting, aspect: asked, view, onView, onCropped, reading = false }) => {
+  /** Before/After live compare state. */
+  compare: CompareState;
+  onCompareChange: (next: CompareState) => void;
+  /** Step one frame backward/forward and seek by 0..1 fraction. */
+  onStep: (delta: -1 | 1) => void;
+  onSeek: (frac: number) => void;
+  /** Capture a clean full-res PNG still of the current frame. */
+  onSnapshot: () => void;
+  capturing?: boolean;
+  engineCtlRef: React.MutableRefObject<StageController | null>;
+  reelCtlRef: React.MutableRefObject<StageController | null>;
+  untreatedCtlRef: React.MutableRefObject<StageController | null>;
+}> = ({
+  engine,
+  reel,
+  engineLayers,
+  reelLayers,
+  footage,
+  playing,
+  onPlay,
+  mount,
+  taking,
+  onOver,
+  onDrop,
+  dropped,
+  accepts,
+  exporting,
+  aspect: asked,
+  view,
+  onView,
+  onCropped,
+  reading = false,
+  compare,
+  onCompareChange,
+  onStep,
+  onSeek,
+  onSnapshot,
+  capturing = false,
+  engineCtlRef,
+  reelCtlRef,
+  untreatedCtlRef,
+}) => {
   const { ui, translateRuntime } = useI18n();
   const off = Boolean(exporting);
   const hasEngine = !off && engineLayers.length > 0;
@@ -319,7 +482,12 @@ export const Stage: React.FC<{
   const [engineSaid, engineReport] = useViewStatus(hasEngine, mount);
   const [reelSaid, reelReport] = useViewStatus(hasReel, mount);
   const [footageSaid, footageReport] = useViewStatus(none, mount);
+  const [frameInfo, setFrameInfo] = useState<FrameInfo>({ progress: 0, frame: 0, total: 1, canSeek: false });
+  const [scrubbing, setScrubbing] = useState(false);
+  const [wiping, setWiping] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const wipeDrag = useRef<number | null>(null);
+  const scrubDrag = useRef<number | null>(null);
   const [over, setOver] = useState(false);
   /** The same, for the listeners below, which must read it at once (the render that draws it comes later). */
   const overNow = useRef(false);
@@ -452,14 +620,31 @@ export const Stage: React.FC<{
   // held at the right, so the button beside it does not move when it comes and goes)
   const rate = playing && !loading && !failure;
   const status = [rate && fps !== undefined ? ui.fpsUnit(fps.toFixed(0)) : "", rate && ms !== undefined ? ui.msPerFrame(showMs(ms)) : "", playing ? "" : ui.paused].filter(Boolean);
+  const canCompare = !off && !none;
+  const activeCompare: CompareState = canCompare ? compare : { mode: "off", split: compare.split };
+  const isPhoto = footage.kind === "upload" && footage.upload?.media === "image";
+  const showScrubber = !off && !isPhoto && frameInfo.canSeek;
+
+  const updateWipeAt = (clientX: number) => {
+    const r = frame.current?.getBoundingClientRect();
+    if (!r || r.width <= 0) return;
+    const split = Math.max(0.02, Math.min(0.98, (clientX - r.left) / r.width));
+    onCompareChange({ mode: "wipe", split });
+  };
+  const cycleCompare = () => {
+    const next = activeCompare.mode === "off" ? "wipe" : activeCompare.mode === "wipe" ? "before" : "off";
+    onCompareChange({ ...activeCompare, mode: next });
+  };
+  const compareLabel = activeCompare.mode === "wipe" ? ui.compareWipe : activeCompare.mode === "before" ? ui.compareBefore : ui.compareOff;
 
   return (
     <div
       ref={stage}
-      className={cls("stage", `is-${mode}`, over && "is-over", off && "is-exporting")}
+      className={cls("stage", `is-${mode}`, over && "is-over", off && "is-exporting", showScrubber && "has-scrubber")}
       data-stage=""
       data-loading={!off && loading && !failure ? "" : undefined}
       data-view={mode}
+      data-compare={activeCompare.mode}
       data-aspect={aspect.toFixed(4)}
       style={{ "--aspect": String(aspect) } as React.CSSProperties}
       onDragEnter={(e) => {
@@ -500,11 +685,121 @@ export const Stage: React.FC<{
             }}
           >
             <div className="stage-picture">
-              {hasEngine ? <EngineView key={`engine:${mount}`} layers={engineLayers} footage={footage} playing={playing} hidden={hasReel} onStatus={engineReport} /> : null}
-              {hasReel ? <ReelView key={`reel:${mount}`} layers={reelLayers} footage={footage} playing={playing} under={under} onStatus={reelReport} /> : null}
-              {none ? <Untreated key={`footage:${mount}`} footage={footage} playing={playing} onStatus={footageReport} /> : null}
+              {hasEngine ? (
+                <EngineView
+                  key={`engine:${mount}`}
+                  layers={engineLayers}
+                  footage={footage}
+                  playing={playing}
+                  hidden={hasReel}
+                  compare={activeCompare}
+                  onStatus={engineReport}
+                  onFrameInfo={hasReel ? undefined : setFrameInfo}
+                  controllerRef={engineCtlRef}
+                />
+              ) : null}
+              {hasReel ? (
+                <ReelView
+                  key={`reel:${mount}`}
+                  layers={reelLayers}
+                  footage={footage}
+                  playing={playing}
+                  under={under}
+                  onStatus={reelReport}
+                  onFrameInfo={setFrameInfo}
+                  controllerRef={reelCtlRef}
+                />
+              ) : null}
+              {none ? (
+                <Untreated
+                  key={`footage:${mount}`}
+                  footage={footage}
+                  playing={playing}
+                  onStatus={footageReport}
+                  onFrameInfo={setFrameInfo}
+                  controllerRef={untreatedCtlRef}
+                />
+              ) : null}
+              {hasReel && activeCompare.mode !== "off" ? (
+                <div
+                  className="stage-raw-overlay"
+                  data-compare-raw=""
+                  style={{ clipPath: activeCompare.mode === "before" ? "none" : `inset(0 ${((1 - activeCompare.split) * 100).toFixed(2)}% 0 0)` }}
+                >
+                  <Untreated key={`raw:${mount}:${footage.id}`} footage={footage} playing={playing} onStatus={() => {}} />
+                </div>
+              ) : null}
             </div>
+            {activeCompare.mode === "wipe" ? (
+              <div className={cls("stage-wipe", wiping && "is-dragging")} data-wipe="" style={{ "--split": `${(activeCompare.split * 100).toFixed(2)}%` } as React.CSSProperties}>
+                <div
+                  className="stage-wipe-hit"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={ui.compareHandleAria}
+                  aria-valuemin={2}
+                  aria-valuemax={98}
+                  aria-valuenow={Math.round(activeCompare.split * 100)}
+                  data-wipe-handle=""
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    wipeDrag.current = e.pointerId;
+                    setWiping(true);
+                    updateWipeAt(e.clientX);
+                  }}
+                  onPointerMove={(e) => {
+                    if (wipeDrag.current !== e.pointerId) return;
+                    updateWipeAt(e.clientX);
+                  }}
+                  onPointerUp={(e) => {
+                    if (wipeDrag.current !== e.pointerId) return;
+                    wipeDrag.current = null;
+                    setWiping(false);
+                  }}
+                  onPointerCancel={() => {
+                    wipeDrag.current = null;
+                    setWiping(false);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onCompareChange({ mode: "wipe", split: 0.5 });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const delta = (e.shiftKey ? 0.08 : 0.02) * (e.key === "ArrowLeft" ? -1 : 1);
+                      onCompareChange({ mode: "wipe", split: Math.max(0.02, Math.min(0.98, activeCompare.split + delta)) });
+                    }
+                  }}
+                >
+                  <span className="stage-wipe-line" aria-hidden="true" />
+                  <span className="stage-wipe-knob" aria-hidden="true">
+                    <svg width="14" height="10" viewBox="0 0 14 10" focusable="false">
+                      <path d="M4.5 1.5L1.5 5l3 3.5M9.5 1.5L12.5 5l-3 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                </div>
+              </div>
+            ) : null}
           </div>
+          {activeCompare.mode === "wipe" ? (
+            <>
+              <span className="stage-compare-pill is-before" aria-hidden="true">
+                {ui.compareBeforePill}
+              </span>
+              <span className="stage-compare-pill is-after" aria-hidden="true">
+                {ui.compareAfterPill}
+              </span>
+            </>
+          ) : activeCompare.mode === "before" ? (
+            <span className="stage-compare-pill is-before" aria-hidden="true">
+              {ui.compareBeforePill}
+            </span>
+          ) : null}
           <Loader active={loaderOn} share={reading ? undefined : progress} load={load} />
           {failure ? (
             <pre className="stage-error" data-error="">
@@ -515,16 +810,68 @@ export const Stage: React.FC<{
               {translateRuntime(notice)}
             </div>
           ) : null}
-          <button
-            type="button"
-            className="stage-button stage-play"
-            data-play={playing ? "playing" : "paused"}
-            aria-label={playing ? ui.pause : ui.play}
-            title={playing ? ui.pauseTitle : ui.playTitle}
-            onClick={onPlay}
-          >
-            <PlayIcon />
-          </button>
+          <div className="stage-tools" data-stage-tools="">
+            {canCompare ? (
+              <button
+                type="button"
+                className={cls("stage-pill-btn", activeCompare.mode !== "off" && "is-on")}
+                data-compare-toggle={activeCompare.mode}
+                aria-pressed={activeCompare.mode !== "off"}
+                title={ui.compareTitle}
+                onClick={cycleCompare}
+              >
+                <CompareIcon />
+                <span>{compareLabel}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="stage-pill-btn"
+              data-snapshot=""
+              disabled={capturing || Boolean(failure)}
+              aria-label={ui.snapshotAria}
+              title={ui.snapshotTitle}
+              onClick={onSnapshot}
+            >
+              <CameraIcon />
+            </button>
+          </div>
+          <div className="stage-transport">
+            <button
+              type="button"
+              className="stage-button stage-play"
+              data-play={playing ? "playing" : "paused"}
+              aria-label={playing ? ui.pause : ui.play}
+              title={playing ? ui.pauseTitle : ui.playTitle}
+              onClick={onPlay}
+            >
+              <PlayIcon />
+            </button>
+            {showScrubber ? (
+              <>
+                <button
+                  type="button"
+                  className="stage-button stage-step"
+                  data-step="-1"
+                  aria-label={ui.prevFrameAria}
+                  title={ui.prevFrameTitle}
+                  onClick={() => onStep(-1)}
+                >
+                  <StepIcon dir={-1} />
+                </button>
+                <button
+                  type="button"
+                  className="stage-button stage-step"
+                  data-step="1"
+                  aria-label={ui.nextFrameAria}
+                  title={ui.nextFrameTitle}
+                  onClick={() => onStep(1)}
+                >
+                  <StepIcon dir={1} />
+                </button>
+              </>
+            ) : null}
+          </div>
           <div className="stage-corner">
             {status.length ? (
               <div className="stage-status" data-status="" title={rate && ms !== undefined ? ui.stageStatusTitle : undefined}>
@@ -554,6 +901,53 @@ export const Stage: React.FC<{
               </button>
             ) : null}
           </div>
+          {showScrubber ? (
+            <div
+              className={cls("stage-scrubber", scrubbing && "is-dragging")}
+              role="slider"
+              tabIndex={0}
+              aria-label={ui.scrubberAria}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(frameInfo.progress * 100)}
+              data-scrubber=""
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                scrubDrag.current = e.pointerId;
+                setScrubbing(true);
+                const r = e.currentTarget.getBoundingClientRect();
+                onSeek(r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0);
+              }}
+              onPointerMove={(e) => {
+                if (scrubDrag.current !== e.pointerId) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                onSeek(r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0);
+              }}
+              onPointerUp={(e) => {
+                if (scrubDrag.current !== e.pointerId) return;
+                scrubDrag.current = null;
+                setScrubbing(false);
+              }}
+              onPointerCancel={() => {
+                scrubDrag.current = null;
+                setScrubbing(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onStep(e.key === "ArrowLeft" ? -1 : 1);
+                }
+              }}
+            >
+              <span className="stage-scrubber-track" aria-hidden="true">
+                <span className="stage-scrubber-fill" style={{ width: `${(Math.max(0, Math.min(1, frameInfo.progress)) * 100).toFixed(2)}%` }} />
+              </span>
+            </div>
+          ) : null}
         </>
       )}
       {over ? (

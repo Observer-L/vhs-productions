@@ -1,5 +1,6 @@
 import { unpackScan } from "../video/scan";
 import { PICKUP_MODE } from "../video/treat";
+import { customLutVersion, identityLut, resolveLut } from "./lut";
 import { createScanner, type Scanner } from "./scan";
 import { createPickup } from "./pickup-engine";
 import { FOIL, PIC, SIGNAL, VERT, VIDEO, down, final, focus, room, tube, up, warp } from "./shaders";
@@ -42,11 +43,13 @@ export type FrameInput = {
   /** Weight of each level of the bloom pyramid, finest first. */
   bloom: number[];
   final: Uniforms;
+  /** Optional active 3D LUT id ("kodak2383", "fuji3513", ..., "custom", or "none"). */
+  lutId?: string;
 };
 
 const LEVELS = 7;
 const TAPS = 14;
-const INTS = new Set(["uPlateFx", "uMaskType", "uKind", "uCount", "uMode"]);
+const INTS = new Set(["uPlateFx", "uMaskType", "uKind", "uCount", "uMode", "uCompare"]);
 
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number; mipFilter?: boolean };
 
@@ -56,6 +59,8 @@ export type Engine = {
   setImage: (which: "holo", img: TexImageSource) => void;
   /** A photograph of a place, by name. */
   setPhoto: (name: string, img: TexImageSource) => void;
+  /** GPU-native Before/After compare overlay: mode 0 = off, 1 = split wipe, 2 = full raw; split in 0..1. */
+  setCompare: (mode: 0 | 1 | 2, split: number) => void;
   hdr: boolean;
 };
 
@@ -116,7 +121,12 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.uniform1i(loc(u), unit);
     };
-    return { p, set, tex };
+    const tex3D = (u: string, unit: number, t: WebGLTexture) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_3D, t);
+      gl.uniform1i(loc(u), unit);
+    };
+    return { p, set, tex, tex3D };
   };
 
   const pSignal = program(SIGNAL, "signal");
@@ -226,6 +236,43 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
   const black = new Uint8Array([0, 0, 0, 255]);
   const tBlack = texture(gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, black);
+  // 3D LUT texture (initialized with tiny 2x2x2 identity so sampler3D is always valid on every GPU)
+  const tLut = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_3D, tLut);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+  const idLut = identityLut();
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, idLut.size, idLut.size, idLut.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, idLut.data);
+  let activeLutKey = "none";
+  let activeLutSize = idLut.size;
+  const syncLut = (lutId: string | undefined): number => {
+    const want = lutId || "none";
+    const key = want === "custom" ? `custom:${customLutVersion()}` : want;
+    if (key === activeLutKey) return activeLutSize;
+    const data = resolveLut(want);
+    activeLutKey = key;
+    if (!data) {
+      activeLutSize = 0;
+      return 0;
+    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_3D, tLut);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, data.size, data.size, data.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data.data);
+    activeLutSize = data.size;
+    return activeLutSize;
+  };
+  let compareMode: 0 | 1 | 2 = 0;
+  let compareSplit = 0.5;
+  let rawAspect = W / H;
+  let rawAvailable = false;
+  const setCompare = (mode: 0 | 1 | 2, split: number) => {
+    compareMode = mode;
+    compareSplit = Math.max(0, Math.min(1, split));
+  };
   const tVec = texture(gl.LINEAR);
   const tPlate = texture(gl.LINEAR_MIPMAP_LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, black);
@@ -337,6 +384,10 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
     } else if (input.plate) {
       [plateW, plateH, lastPlateRef, lastPlateTime] = uploadSource(tPlate, input.plate, plateW, plateH, lastPlateRef, lastPlateTime);
       const [pw0, ph0] = sourceDims(input.plate);
+      if (slot === 0 && pw0 > 0 && ph0 > 0) {
+        rawAspect = pw0 / ph0;
+        rawAvailable = true;
+      }
       underScale = (pw0 || SW) / 1600;
       if (input.video) {
         // the frame is not shown: an instrument is played with it, and what it makes is the footage
@@ -435,6 +486,7 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
   };
 
   const render = (input: FrameInput) => {
+    rawAvailable = false;
     const hasWarp = Boolean(input.warp);
     let src = scene(input.a, 0, hasWarp);
     if (input.warp) {
@@ -450,11 +502,14 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
       src = tMix;
     }
 
-    // ---- bloom: skip all 13 HDR pyramid passes when bloom is turned off
-    const hasBloom = input.bloom.some((w) => w > 1e-4);
+    // ---- bloom: skip all 13 HDR pyramid passes when bloom and halation are both off
+    const halation = Number(input.final.uHalation ?? 0);
+    const bloomActive = input.bloom.some((w) => w > 1e-4);
+    const hasBloom = bloomActive || halation > 1e-4;
     let bloomTex = tBlack;
     if (hasBloom) {
       const { downs: d, ups: u } = ensureBloom();
+      const bWeights = bloomActive ? input.bloom : [0.03, 0.11, 0.24, 0.3, 0.19, 0.09, 0.04];
       const pDown = getDownProg();
       const pUp = getUpProg();
       gl.useProgram(pDown.p);
@@ -470,7 +525,7 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
       for (let i = LEVELS - 2; i >= 0; i--) {
         pUp.tex("uTex", 0, coarse.tex);
         pUp.tex("uBase", 1, d[i].tex);
-        pUp.set({ uPx: [1 / coarse.w, 1 / coarse.h], uW: input.bloom[i] ?? 0, uC: i === LEVELS - 2 ? (input.bloom[LEVELS - 1] ?? 0) : 1 });
+        pUp.set({ uPx: [1 / coarse.w, 1 / coarse.h], uW: bWeights[i] ?? 0, uC: i === LEVELS - 2 ? (bWeights[LEVELS - 1] ?? 0) : 1 });
         draw(u[i]);
         coarse = u[i];
       }
@@ -478,10 +533,31 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
     }
 
     // ---- final
+    const lutSize = input.lutId && Number(input.final.uLutStrength ?? 0) > 1e-4 ? syncLut(input.lutId) : 0;
+    const frameA = W / Math.max(1, H);
+    // cover-fit raw plate into the output frame for seamless Wipe / Before-After comparison
+    const rawScale: [number, number] = rawAspect >= frameA ? [frameA / rawAspect, 1] : [1, rawAspect / frameA];
+    // if input.b overwrote tPlate during a transition while comparing, re-bind input.a.plate cleanly
+    if (compareMode > 0 && input.b && input.a.plate) {
+      [plateW, plateH, lastPlateRef, lastPlateTime] = uploadSource(tPlate, input.a.plate, plateW, plateH, lastPlateRef, lastPlateTime);
+    }
     gl.useProgram(pFinal.p);
     pFinal.tex("uD", 0, src.tex);
     pFinal.tex("uBloom", 1, bloomTex);
-    pFinal.set({ uPx: [1 / W, 1 / H], ...input.final });
+    pFinal.tex3D("uLut", 2, tLut);
+    pFinal.tex("uRaw", 3, tPlate);
+    pFinal.set({
+      uPx: [1 / W, 1 / H],
+      uLutSize: lutSize,
+      uCompare: compareMode,
+      uSplit: compareSplit,
+      uRawOn: rawAvailable ? 1 : 0,
+      uRawScale: rawScale,
+      ...input.final,
+      uFrameAspect: H / W,
+      ...(!bloomActive && halation > 1e-4 ? { uBloomGain: 0 } : {}),
+      ...(lutSize < 2 ? { uLutStrength: 0 } : {}),
+    });
     draw(null);
     gl.flush();
   };
@@ -506,5 +582,5 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
   };
 
-  return { render, setImage, setPhoto, hdr };
+  return { render, setImage, setPhoto, setCompare, hdr };
 };

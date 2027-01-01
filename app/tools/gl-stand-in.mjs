@@ -37,7 +37,8 @@ const C = {
   COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82, FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0, FRAMEBUFFER_COMPLETE: 0x8cd5, RGBA8: 0x8058, RGBA16F: 0x881a,
   UNPACK_FLIP_Y_WEBGL: 0x9240, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
   NEAREST: 0x2600, RED: 0x1903, R16F: 0x822d, R32F: 0x822e, RG32F: 0x8230, RGBA32F: 0x8814, ONE: 1, FUNC_ADD: 0x8006, COLOR_BUFFER_BIT: 0x4000,
-  TRIANGLE_STRIP: 0x0005, ACTIVE_UNIFORMS: 0x8b86, SAMPLER_2D: 0x8b5e, SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119,
+  TRIANGLE_STRIP: 0x0005, ACTIVE_UNIFORMS: 0x8b86, SAMPLER_2D: 0x8b5e, SAMPLER_3D: 0x8b5f, TEXTURE_3D: 0x806f, TEXTURE_WRAP_R: 0x8072, UNPACK_ALIGNMENT: 0x0cf5,
+  SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119,
 };
 /** The formats a buffer may be made in, and how many numbers a pixel of each takes from texImage2D. */
 const FORMATS = new Set([C.RGBA8, C.RGBA16F, C.RGBA32F, C.R16F, C.R32F, C.RG32F]);
@@ -143,7 +144,7 @@ export const makeGL = ({ canvas, isElement, onProblem, noFloat = false, slow = 0
     getActiveUniform: (p, i) => {
       const e = [...p.uniforms.entries()][i];
       if (!e) return problem(`getActiveUniform(${i}): the program has ${p.uniforms.size} uniforms`), null;
-      return { name: e[0], type: e[1].type === "sampler2D" ? C.SAMPLER_2D : 0x1406, size: Number.isFinite(e[1].size) ? e[1].size : 1 };
+      return { name: e[0], type: e[1].type === "sampler2D" ? C.SAMPLER_2D : e[1].type === "sampler3D" ? C.SAMPLER_3D : 0x1406, size: Number.isFinite(e[1].size) ? e[1].size : 1 };
     },
     getProgramInfoLog: () => "",
     getUniformLocation: (p, name) => {
@@ -185,6 +186,10 @@ export const makeGL = ({ canvas, isElement, onProblem, noFloat = false, slow = 0
       if (a.length === 6) picture(a[5], "texImage2D");
       else if (!(a[3] > 0 && a[4] > 0)) problem(`texImage2D: ${a[3]}x${a[4]}`);
       else if (a.length === 9 && a[8] && ArrayBuffer.isView(a[8]) && a[8].length < a[3] * a[4]) problem(`texImage2D: ${a[8].length} numbers for ${a[3]}x${a[4]}`);
+    },
+    texImage3D: (_target, _level, _internalformat, w, h, d, _border, _format, _type, src) => {
+      if (!(w > 0 && h > 0 && d > 0)) problem(`texImage3D: ${w}x${h}x${d}`);
+      else if (src && ArrayBuffer.isView(src) && src.length < w * h * d * 4) problem(`texImage3D: ${src.length} numbers for ${w}x${h}x${d}`);
     },
     texSubImage2D: () => undefined,
     generateMipmap: () => undefined,

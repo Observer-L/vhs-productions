@@ -174,6 +174,78 @@ export class ReelSource {
     }
     return this.prev;
   }
+  /** Active loop bounds in seconds. */
+  get bounds(): [number, number] {
+    const dur = Number.isFinite(this.video.duration) && this.video.duration > 0 ? this.video.duration : this.footage.upload?.duration ?? 1;
+    const end = Number.isFinite(this.end) ? Math.min(this.end, dur) : dur;
+    return [this.start, Math.max(this.start + 0.05, end)];
+  }
+  get progress(): number {
+    const [a, b] = this.bounds;
+    const span = Math.max(0.05, b - a);
+    return Math.max(0, Math.min(1, (this.video.currentTime - a) / span));
+  }
+  seekFraction(frac: number, onLanded?: () => void) {
+    const v = this.video;
+    if (v.readyState < 1) return;
+    const [a, b] = this.bounds;
+    const clamped = Math.max(0, Math.min(1, frac));
+    const target = a + clamped * Math.max(0, b - a - 0.02);
+    if (onLanded) v.addEventListener("seeked", onLanded, { once: true });
+    v.currentTime = target;
+  }
+  stepFrames(delta: number, onLanded?: () => void) {
+    const v = this.video;
+    if (v.readyState < 1) return;
+    const [a, b] = this.bounds;
+    const dt = delta / (this.footage.fps || 24);
+    const next = Math.max(a, Math.min(b - 0.02, v.currentTime + dt));
+    if (onLanded) v.addEventListener("seeked", onLanded, { once: true });
+    v.currentTime = next;
+  }
+}
+
+/** A visitor's uploaded still photo: decoded once into an HTMLImageElement and reused across every frame. */
+export class ImageSource {
+  readonly image: HTMLImageElement;
+  error: string | null = null;
+  private ok = false;
+  private gone = false;
+  readonly blocked = false;
+  constructor(readonly footage: FootageDef) {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      if (!this.gone) this.ok = true;
+    };
+    img.onerror = () => {
+      if (!this.gone) this.error = "This browser could not decode your image. Try PNG, JPG or WebP.";
+    };
+    img.src = footage.upload?.url ?? "";
+    this.image = img;
+  }
+  dispose() {
+    this.gone = true;
+    this.image.onload = this.image.onerror = null;
+    this.image.removeAttribute("src");
+  }
+  keep(_playing: boolean) {}
+  retry() {}
+  frame(): TexImageSource | null {
+    return this.ok && this.image.naturalWidth > 0 ? this.image : null;
+  }
+  before(): TexImageSource | null {
+    return this.frame();
+  }
+  get started() {
+    return this.ok;
+  }
+  get share(): number {
+    return this.ok ? 1 : 0;
+  }
+  get complete() {
+    return this.ok || Boolean(this.error);
+  }
 }
 
 // ------------------------------------------------------------------------ the vector film's clips
@@ -275,27 +347,35 @@ export class ClipSource {
   }
 }
 
-const reels = new Map<string, ReelSource>();
+const reels = new Map<string, ReelSource | ImageSource>();
 const clips = new Map<string, ClipSource>();
 /** When each piece of footage was last wanted (monotonic ms timestamp for LRU and idle eviction). */
 const lastWanted = new Map<string, number>();
 let lastWantedSig = "";
 let lastPruneAt = 0;
 
+const isImageUpload = (f: FootageDef) => f.kind === "upload" && f.upload?.media === "image";
+
 /** The source of a piece of footage if it has been made, else undefined (none is made). */
-const madeFor = (f: FootageDef): ReelSource | ClipSource | undefined => (f.kind === "reel" || f.kind === "upload" ? reels.get(footageKey(f)) : clips.get(footageKey(f)));
+const madeFor = (f: FootageDef): ReelSource | ImageSource | ClipSource | undefined => (f.kind === "reel" || f.kind === "upload" ? reels.get(footageKey(f)) : clips.get(footageKey(f)));
 
 /** The source of a piece of footage, made when it is first asked for. */
-export const sourceOf = (f: FootageDef): ReelSource | ClipSource => {
+export const sourceOf = (f: FootageDef): ReelSource | ImageSource | ClipSource => {
   const key = footageKey(f);
   if (f.kind === "reel" || f.kind === "upload") {
     let s = reels.get(key);
-    if (!s) reels.set(key, (s = new ReelSource(f)));
+    if (!s) reels.set(key, (s = isImageUpload(f) ? new ImageSource(f) : new ReelSource(f)));
     return s;
   }
   let s = clips.get(key);
   if (!s) clips.set(key, (s = new ClipSource(f)));
   return s;
+};
+
+/** Return the active live ReelSource for `f` if it is a video source. */
+export const reelSourceOf = (f: FootageDef): ReelSource | null => {
+  const s = madeFor(f);
+  return s instanceof ReelSource ? s : null;
 };
 
 /**
