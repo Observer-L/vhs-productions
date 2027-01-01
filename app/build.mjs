@@ -156,17 +156,16 @@ const facts = await (async () => {
 })();
 const fast = facts.qualities.find((q) => q.id === "fast");
 const fastQuery = facts.keys.filter((k) => fast.query[k] !== undefined).map((k) => `${k}=${fast.query[k]}`).join("&");
-const DESCRIPTION = `${facts.count} retro video filters that run in your browser: VHS tape, CRT tubes, signal faults, lens and glitch looks. Add your own video, stack filters, export the file.`;
-// the page's title (the tab, a shared link) in its own case; the top bar's wordmark (main.tsx) is set apart, as VHS.PRODUCTIONS
-const TITLE = "VHS Productions";
+const DESCRIPTION = `${facts.count} retro analogue video & photo filters that run in your browser: VHS tape, CRT tubes, Black Pro-Mist halation, color grading, 3D LUT (.cube), cinema bars, lens and glitch looks. Upload video or photos, compare live, save stills or export MP4.`;
+// the page's title (the tab, a shared link) in its own case; the top bar's wordmark (main.tsx) is set apart, as VHS.STUDIO
+const TITLE = "VHS Studio";
 const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 // The page as a shared link shows it (Open Graph; X reads its own tags and these): the address it is
 // known by, its name and description, and its picture, app/og.jpg, served at /og.jpg (MORE in
-// app/files.mjs): 1200 x 630, the owner's own picture (a VHS cassette with the name on its label),
-// kept under 300 KB so that messaging apps show it: their JPEG encoded again at ffmpeg -q:v 2, 4:4:4.
-const SITE = `${(process.env.SITE_URL || "https://observer-l.github.io/vhs-productions/").replace(/\/+$/, "")}/`;
-const CARD = { url: `${SITE}og.jpg`, width: 1200, height: 630, type: "image/jpeg", alt: "A black VHS cassette seen close, its worn paper label reading VHS.PRODUCTIONS." };
+// app/files.mjs): 1200 x 630.
+const SITE = `${(process.env.SITE_URL || "https://observer-l.github.io/vhs-studio/").replace(/\/+$/, "")}/`;
+const CARD = { url: `${SITE}og.jpg`, width: 1200, height: 630, type: "image/jpeg", alt: "VHS Studio: analogue VHS, CRT and film color grading workbench." };
 const SHARED = [
   `<link rel="canonical" href="${SITE}">`,
   `<meta property="og:type" content="website">`,

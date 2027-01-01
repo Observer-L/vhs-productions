@@ -1,13 +1,13 @@
-# VHS Productions
+# VHS Studio
 
 [简体中文](README.md) | **English** | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-73 analogue video & photo filters for the browser, and the editor to try them in: worn VHS tape, picture tubes, video-synth instruments, Black Pro-Mist & film halation, primary color grading, WebGL 2 3D LUTs (`.cube`), cinema matte bars & handheld drift, lens/film faults, and tape/glitch transitions. Each one is built as a physical model of the machine it imitates, not as a flat overlay.
+73 analogue video & photo filters for the browser, and the online studio to grade them in: worn VHS tape, picture tubes, video-synth instruments, Black Pro-Mist & film halation, primary color grading, WebGL 2 3D LUTs (`.cube`), cinema matte bars & handheld drift, lens/film faults, and tape/glitch transitions. Each one is built as a physical model of the machine it imitates, not as a flat overlay.
 
-**Try it: [observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**. Upload local videos or photos (JPG/PNG/WebP), compare before/after live, recall curated or custom presets, save HD PNG/JPG stills in one click, and export MP4s — 100% locally in your browser.
+**Try it: [observer-l.github.io/vhs-studio](https://observer-l.github.io/vhs-studio/)**. Upload local videos or photos (JPG/PNG/WebP), compare before/after live, recall curated or custom presets, save HD PNG/JPG stills in one click, and export MP4s — 100% locally in your browser.
 
-- **Maintained & enhanced by**: 观测者 ([@Observer-L](https://github.com/Observer-L)) · Website: [observer-l.github.io](https://observer-l.github.io)
-- **Original creator**: [@dmitrykurash](https://x.com/dmitrykurash) · Upstream repo: [dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions) · Original site: [vhs.productions](https://www.vhs.productions)
+- **Author**: [@Observer-L](https://github.com/Observer-L)
+- **Origin & Inspiration**: Adapted and enhanced from [vhs-productions](https://github.com/dmitrykurash/vhs-productions) by [@dmitrykurash](https://x.com/dmitrykurash), with workflow & film grading inspiration from [Iris](https://iris.crisalida.pictures/) (`https://iris.crisalida.pictures/`).
 
 ![The editor: layers, curated/custom presets and all 73 filters on the left, live preview in the middle, sample footage and settings on the right](docs/images/editor.jpg)
 
@@ -32,7 +32,7 @@ Built on top of all 69 upstream filters and the WebGL 2 / Remotion engine, this 
   - Instant top-bar language switcher for **简体中文, English, 日本語, and 한국어** covering all 73 filters, curated presets, parameters, hints, and multilingual search.
 - **GitHub Pages CI/CD & static hosting optimizations**:
   - Automated GitHub Actions deployment workflow ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) running `npm run typecheck`, `app/.media` caching, static build, and GitHub Pages deploy on every push to `main`.
-  - Relative asset/favicon paths and configurable `SITE_URL` support so the editor deploys cleanly under project subpaths (`/vhs-productions/`) without overwriting other Pages sites.
+  - Relative asset/favicon paths and configurable `SITE_URL` support so the editor deploys cleanly under project subpaths (`/vhs-studio/`) without overwriting other Pages sites.
   - Updated `app/media.mjs` so `grain-1~4.png` are emitted as true PNG files (preventing Content-Type mismatch issues on strict static hosts) and added `.nojekyll`.
 - **Long-session performance & GPU/memory optimizations**:
   - **Lazy WebGL allocations & texture reuse**: Lazily compile/allocate optional HDR targets (`focus`, `warp`, `room`, `bloom`, `pickup`), reuse matching texture storage via `texSubImage2D` while skipping identical frames and blank vector uploads, skip unneeded full-res float mipmaps & 13-pass bloom when unused, and untrack deleted GPU handles cleanly.
@@ -43,12 +43,12 @@ Built on top of all 69 upstream filters and the WebGL 2 / Remotion engine, this 
 
 One frame each on the sample footage that comes with the repository. Click any picture to open its stack in the editor:
 
-| [![A hand as a relief of bent raster lines, glowing](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-productions/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![A head in profile drawn in bent vertical raster lines](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-productions/#B12?footage=m-profile) | [![A silhouette in overdriven pink on blue, with scan lines and streaks](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-productions/#B14?state=pinklit) |
+| [![A hand as a relief of bent raster lines, glowing](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-studio/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![A head in profile drawn in bent vertical raster lines](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-studio/#B12?footage=m-profile) | [![A silhouette in overdriven pink on blue, with scan lines and streaks](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-studio/#B14?state=pinklit) |
 |:---:|:---:|:---:|
 | **B12** scan processor, **C05** bloom | **B12** scan processor | **B14** overdriven studio chain |
-| [![A skull in a helmet off a VHS tape: soft, colour lagging, a tracking band](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-productions/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![A skull behind a visor, off a worn tape with a wide band of noise](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-productions/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![A rider bowed over a motorcycle, off tape on an aperture-grille tube](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-productions/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
+| [![A skull in a helmet off a VHS tape: soft, colour lagging, a tracking band](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-studio/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![A skull behind a visor, off a worn tape with a wide band of noise](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-studio/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![A rider bowed over a motorcycle, off tape on an aperture-grille tube](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-studio/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
 | **A01** bandwidth smear, **A02** colour lag, **A13** VHS tape, **C05** bloom | **A02** colour lag, **A13** VHS tape, worn out | **A13** VHS tape, **E02** aperture grille, **C05** bloom |
-| [![A skull from under the chin as halftone dots on an amber monitor](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-productions/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![A wall of flame as a thermal camera sees it, on deep scan lines](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-productions/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![Two hands about to touch, on a green monitor](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-productions/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
+| [![A skull from under the chin as halftone dots on an amber monitor](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-studio/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![A wall of flame as a thermal camera sees it, on deep scan lines](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-studio/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![Two hands about to touch, on a green monitor](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-studio/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
 | **B07** tube halftone, **E05** monochrome monitor, **C05** bloom | **B09** thermal camera, **E04** deep scan lines, **C05** bloom | **E05** monochrome monitor, **C05** bloom |
 
 ## What is in the box
@@ -74,8 +74,8 @@ Two kinds of filter:
 You need Node 22 or later.
 
 ```bash
-git clone https://github.com/Observer-L/vhs-productions.git
-cd vhs-productions
+git clone https://github.com/Observer-L/vhs-studio.git
+cd vhs-studio
 npm install
 npm start
 ```
@@ -94,7 +94,7 @@ A stack of filters and all its settings fit in the page address, so a look can b
 #A13+E03+C08?A13.track=0.6             tape, then a portable set, then film grain
 ```
 
-Paste it after the site's address: [observer-l.github.io/vhs-productions/#A13+E03+C08](https://observer-l.github.io/vhs-productions/#A13+E03+C08), or save it in the **Presets** panel for one-click recall and JSON export. The grammar and stack rules are at the top of [docs/filters.md](docs/filters.md).
+Paste it after the site's address: [observer-l.github.io/vhs-studio/#A13+E03+C08](https://observer-l.github.io/vhs-studio/#A13+E03+C08), or save it in the **Presets** panel for one-click recall and JSON export. The grammar and stack rules are at the top of [docs/filters.md](docs/filters.md).
 
 ## Use it with a coding agent
 
@@ -147,6 +147,6 @@ npm run check:engine   # the engine's WebGL calls, in headless Chrome
 
 ## Licence & Credits
 
-- [MIT](LICENSE), © 2026 Dmitry Kurash. Third-party work and what is not included: [CREDITS.md](CREDITS.md).
-- Original project by [@dmitrykurash](https://x.com/dmitrykurash) ([dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions)).
-- Fork maintained & enhanced by **观测者 ([@Observer-L](https://github.com/Observer-L))** · [observer-l.github.io](https://observer-l.github.io).
+- **Author**: [@Observer-L](https://github.com/Observer-L) · [observer-l.github.io](https://observer-l.github.io).
+- Adapted and optimized based on [vhs-productions](https://github.com/dmitrykurash/vhs-productions) by [@dmitrykurash](https://x.com/dmitrykurash), and inspired by [Iris](https://iris.crisalida.pictures/) (`https://iris.crisalida.pictures/`).
+- Licence: [MIT](LICENSE) (original upstream copyright © 2026 Dmitry Kurash; third-party notices in [CREDITS.md](CREDITS.md)).

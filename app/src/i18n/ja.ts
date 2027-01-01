@@ -7,7 +7,7 @@ const NOTE_CELLS = "「カメラ接近」を上げると、数個の発光セル
 
 export const JA: LocalePack = {
   ui: {
-    pageTitle: "VHS Productions · アナログ映像フィルター",
+    pageTitle: "VHS Studio · アナログ映像＆フィルムスタジオ",
 
     language: "言語",
     languageTitle: "表示言語を切り替え",

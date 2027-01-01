@@ -198,7 +198,7 @@ export const CURATED_PRESETS: readonly CuratedPreset[] = [
 ];
 
 export type PresetBundle = {
-  app: "vhs.productions";
+  app: "vhs-studio" | "vhs.productions";
   version: 1;
   exportedAt: string;
   presets: SavedPreset[];
@@ -360,7 +360,7 @@ export const matchesPreset = (cat: S.Catalog, preset: Pick<SavedPreset, "ids" | 
 
 export const serializePresetsBundle = (presets: readonly SavedPreset[], now = new Date()): string => {
   const bundle: PresetBundle = {
-    app: "vhs.productions",
+    app: "vhs-studio",
     version: 1,
     exportedAt: now.toISOString(),
     presets: [...presets],
@@ -372,7 +372,7 @@ export const presetsExportFilename = (now = new Date()): string => {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
-  return `vhs-presets-${y}-${m}-${d}.json`;
+  return `vhs-studio-presets-${y}-${m}-${d}.json`;
 };
 
 export const parsePresetImport = (

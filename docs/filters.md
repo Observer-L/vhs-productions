@@ -26,7 +26,7 @@ Filters stack: the first is applied to the footage, the next to the result. A st
 #none                                       the footage as it is
 ```
 
-Open it as `https://www.vhs.productions/#A13+E03`, or on your own copy as `http://127.0.0.1:5174/#A13+E03`. A setting is written only when it differs from its default. The rules of a stack:
+Open it as `https://observer-l.github.io/vhs-studio/#A13+E03`, or on your own copy as `http://127.0.0.1:5174/#A13+E03`. A setting is written only when it differs from its default. The rules of a stack:
 
 - All the shader filters of a stack make one picture. The engine is one machine (a signal, a tube, a lens, a camera), and each shader filter is a setting of that machine; where two set the same thing, the later one wins.
 - Shader filters always come before browser filters, which treat the picture the engine made. A shader cannot read a browser-filtered picture.
@@ -62,7 +62,7 @@ Open it as `https://www.vhs.productions/#A13+E03`, or on your own copy as `http:
 Every edge is smeared sideways along the scan line, as when a signal has too little bandwidth to go from dark to light at once.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A01](https://www.vhs.productions/#A01)
+- Try it: [observer-l.github.io/vhs-studio/#A01](https://observer-l.github.io/vhs-studio/#A01)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uSoft; engine/crt/gl/look.ts Signal.soft
 - Used in: CRT film, vector film, grid loop
 
@@ -75,7 +75,7 @@ Every edge is smeared sideways along the scan line, as when a signal has too lit
 Colour travels on less bandwidth than brightness and falls out of step with it, so red and blue part either side of every edge, as on a weak analogue signal. On black-and-white footage it shows as red and blue fringes.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A02](https://www.vhs.productions/#A02)
+- Try it: [observer-l.github.io/vhs-studio/#A02](https://observer-l.github.io/vhs-studio/#A02)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uChroma; engine/crt/gl/look.ts Signal.chroma
 - Used in: CRT film (2.2 to 2.4 on the set and the archive), vector film (up to 13 in a tape cut)
 
@@ -88,7 +88,7 @@ Colour travels on less bandwidth than brightness and falls out of step with it, 
 Every scan line starts a little early or late, by a new amount on every line and every frame, so upright edges fray, as when the sync is unsteady.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A03](https://www.vhs.productions/#A03)
+- Try it: [observer-l.github.io/vhs-studio/#A03](https://observer-l.github.io/vhs-studio/#A03)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uJit; engine/crt/gl/look.ts Signal.jitter
 - Used in: CRT film, vector film (0.4 clean, up to 7 in faults and cuts)
 
@@ -101,7 +101,7 @@ Every scan line starts a little early or late, by a new amount on every line and
 Bands of lines let go and are pulled sideways, full of noise, in new places on every frame, as when a picture is switched before the sync has settled.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A04](https://www.vhs.productions/#A04)
+- Try it: [observer-l.github.io/vhs-studio/#A04](https://observer-l.github.io/vhs-studio/#A04)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uTear; engine/crt/presets.ts cutIn/cutOut
 - Used in: CRT film (cuts), vector film (tape edits and faults), grid loop
 
@@ -114,7 +114,7 @@ Bands of lines let go and are pulled sideways, full of noise, in new places on e
 The vertical hold has let go and the picture rolls, the black bar between one picture and the next crossing the glass. Alternate lines can trail half a frame apart, as the two fields of a real frame do.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A05](https://www.vhs.productions/#A05)
+- Try it: [observer-l.github.io/vhs-studio/#A05](https://observer-l.github.io/vhs-studio/#A05)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uRoll, uRoll2; engine/crt/presets.ts rollOut/rollIn
 - Used in: CRT film (channel changes), vector film (faults)
 
@@ -131,7 +131,7 @@ The top lines of the picture are pulled sideways and straighten within a few doz
 Note: The picture is held part-way through a roll, so that its top edge, the black bar above it and the bend can be seen. Top edge at sets where they stand.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A06](https://www.vhs.productions/#A06)
+- Try it: [observer-l.github.io/vhs-studio/#A06](https://observer-l.github.io/vhs-studio/#A06)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uHook; engine/machina/presets.ts tuneIn
 - Used in: vector film (tuneIn, faults, tape cuts), CRT film
 
@@ -146,7 +146,7 @@ Note: The picture is held part-way through a roll, so that its top edge, the bla
 The noise of a receiver tuned to no station, its gain right up, in place of the picture: short dashes rather than dots, now and then a spark, and a level that drifts unevenly down the glass.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A07](https://www.vhs.productions/#A07)
+- Try it: [observer-l.github.io/vhs-studio/#A07](https://observer-l.github.io/vhs-studio/#A07)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uStatic; engine/machina/film.ts during() (static)
 - Used in: vector film (channel-change cuts), CRT film (the tuner), grid loop
 
@@ -159,7 +159,7 @@ The noise of a receiver tuned to no station, its gain right up, in place of the 
 Fine noise over the picture, a new grain on every frame, as from a weak or distant signal.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A08](https://www.vhs.productions/#A08)
+- Try it: [observer-l.github.io/vhs-studio/#A08](https://observer-l.github.io/vhs-studio/#A08)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uSnow
 - Used in: CRT film, vector film
 
@@ -172,7 +172,7 @@ Fine noise over the picture, a new grain on every frame, as from a weak or dista
 A faint second picture a little to the right, as when the signal also arrives a moment late, by a reflection off a building or a hill.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A09](https://www.vhs.productions/#A09)
+- Try it: [observer-l.github.io/vhs-studio/#A09](https://observer-l.github.io/vhs-studio/#A09)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uGhost
 - Used in: CRT film (the archive opening), vector film
 
@@ -185,7 +185,7 @@ A faint second picture a little to the right, as when the signal also arrives a 
 The picture sways from side to side in a slow wave that runs down the glass, as on a weak or badly held signal.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A10](https://www.vhs.productions/#A10)
+- Try it: [observer-l.github.io/vhs-studio/#A10](https://observer-l.github.io/vhs-studio/#A10)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uWob; engine/crt/presets.ts ONSET_LINE
 - Used in: CRT film (0.5 clean, 0.9 to 1.3 on the set and the archive)
 
@@ -198,7 +198,7 @@ The picture sways from side to side in a slow wave that runs down the glass, as 
 The horizontal hold has lost its place: each line starts later than the one above, so the picture leans over and wraps round, with the black of the blanking between.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A11](https://www.vhs.productions/#A11)
+- Try it: [observer-l.github.io/vhs-studio/#A11](https://observer-l.github.io/vhs-studio/#A11)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uSlip; engine/crt/presets.ts slipOut/slipIn
 - Used in: CRT film (up to 0.55 in a cut), vector film (faults)
 
@@ -212,7 +212,7 @@ The horizontal hold has lost its place: each line starts later than the one abov
 The degaussing coil thumps: the picture swims, the beams land on the wrong phosphors so patches of false colour drift over it, and it settles. It thumps again about every two seconds.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A12](https://www.vhs.productions/#A12)
+- Try it: [observer-l.github.io/vhs-studio/#A12](https://observer-l.github.io/vhs-studio/#A12)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uDegauss; engine/crt/presets.ts thump()
 - Used in: CRT film
 
@@ -228,7 +228,7 @@ The picture played off a worn VHS tape: no upright is straight, the top lines le
 Note: The leaning top and the sheared bottom are at the edges of the picture, which the full frame view crops off. Set View to whole tube to see them.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A13](https://www.vhs.productions/#A13)
+- Try it: [observer-l.github.io/vhs-studio/#A13](https://observer-l.github.io/vhs-studio/#A13)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uTape, uTrack, uTapeSeed; engine/crt/presets.ts TAPE, BAD_TAPE
 - Used in: CRT film, vector film, grid loop
 
@@ -244,7 +244,7 @@ Note: The leaning top and the sheared bottom are at the edges of the picture, wh
 A set switched on: on the dark tube a spot runs out into a line, the line opens into the picture a little too far and comes back, and the bare grey raster flickers away to black. It repeats, with a dark second before each switch-on.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A14](https://www.vhs.productions/#A14)
+- Try it: [observer-l.github.io/vhs-studio/#A14](https://observer-l.github.io/vhs-studio/#A14)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uOpen, uRaster; engine/crt/presets.ts powerOn()
 - Used in: CRT film (its start), vector film
 
@@ -259,7 +259,7 @@ A set switched on: on the dark tube a spot runs out into a line, the line opens 
 The picture as an early home computer would hold it: a few levels per colour, with a 4 x 4 Bayer pattern of dots standing in for the shades between. In full colour or in one tint.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A15](https://www.vhs.productions/#A15)
+- Try it: [observer-l.github.io/vhs-studio/#A15](https://observer-l.github.io/vhs-studio/#A15)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uDither, uDitherLevels, uDitherMono, uDitherTint; engine/crt/presets.ts DITHER, ONEBIT
 - Used in: CRT film, vector film (choir cut), grid loop
 
@@ -274,7 +274,7 @@ The picture as an early home computer would hold it: a few levels per colour, wi
 A digital fault: slices of the picture slide sideways, some smear out from a single column, blocks jump out of place, and some slices part their colours, lose every other pair of lines or carry only noise.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A16](https://www.vhs.productions/#A16)
+- Try it: [observer-l.github.io/vhs-studio/#A16](https://observer-l.github.io/vhs-studio/#A16)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uGlitch, uGlitchSeed; engine/crt/presets.ts GLITCH()
 - Used in: CRT film, vector film (choir cut)
 
@@ -288,7 +288,7 @@ A digital fault: slices of the picture slide sideways, some smear out from a sin
 The tube's raster lit with no signal on it, a grey field of scan lines, as a set shows for a moment after switch-on. Over the picture it lifts the blacks into lit lines.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A17](https://www.vhs.productions/#A17)
+- Try it: [observer-l.github.io/vhs-studio/#A17](https://observer-l.github.io/vhs-studio/#A17)
 - Code: engine/crt/gl/shaders.ts (SIGNAL): uRaster; engine/crt/presets.ts powerOn()
 - Used in: CRT film, vector film
 
@@ -302,7 +302,7 @@ The tube's raster lit with no signal on it, a grey field of scan lines, as a set
 The picture repeated across and down the tube, as an old video mixer could multiply a picture into a wall of itself. Signal faults in the stack fall across the wall as a whole.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#A18](https://www.vhs.productions/#A18)
+- Try it: [observer-l.github.io/vhs-studio/#A18](https://observer-l.github.io/vhs-studio/#A18)
 - Code: engine/machina/gl/shaders.ts (SIGNAL): uTile; engine/machina/gl/look.ts Look.tile
 - Used in: vector film (third cut: 2 x 2 to 4 x 4)
 
@@ -340,7 +340,7 @@ The picture repeated across and down the tube, as an old video mixer could multi
 A halftone screen: bright areas become large dots, dark areas none. The picture is turned grey, softened and laid under a grid of soft round dots, then pushed to hard contrast so every cell is a clean dot.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B01](https://www.vhs.productions/#B01)
+- Try it: [observer-l.github.io/vhs-studio/#B01](https://observer-l.github.io/vhs-studio/#B01)
 - Code: app/src/reel/dc/Footage.tsx: Footage mode "dots", prop dot (Screened)
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -353,7 +353,7 @@ A halftone screen: bright areas become large dots, dark areas none. The picture 
 Pure black and white with nothing between: the picture turned grey and pushed to a very hard contrast.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B02](https://www.vhs.productions/#B02)
+- Try it: [observer-l.github.io/vhs-studio/#B02](https://observer-l.github.io/vhs-studio/#B02)
 - Code: app/src/reel/dc/Footage.tsx: Footage mode "hard"
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -366,7 +366,7 @@ Pure black and white with nothing between: the picture turned grey and pushed to
 Black and white with grain eating the edges: photographed grain is laid over the softened picture before a hard contrast decides every pixel, so each edge falls where the grain puts it. The grain changes every other frame.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B03](https://www.vhs.productions/#B03)
+- Try it: [observer-l.github.io/vhs-studio/#B03](https://observer-l.github.io/vhs-studio/#B03)
 - Code: app/src/reel/dc/Footage.tsx: Footage mode "grit" (Gritty)
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -379,7 +379,7 @@ Black and white with grain eating the edges: photographed grain is laid over the
 A blocky thermal read-out: the picture is cut into small cells in columns, each cell takes one reading, and the readings are painted in 14 stepped colours from black through blue, cyan and white to yellow, orange and red, with dark gaps between the columns.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B04](https://www.vhs.productions/#B04)
+- Try it: [observer-l.github.io/vhs-studio/#B04](https://observer-l.github.io/vhs-studio/#B04)
 - Code: app/src/reel/dc/Footage.tsx: Footage mode "heat" (Heated)
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -393,7 +393,7 @@ A blocky thermal read-out: the picture is cut into small cells in columns, each 
 A worn VHS copy: soft brightness that rings at edges, coarse late colour with red and blue fringes, lines pulled sideways, sheared lines at the bottom, snow, cold lifted blacks, a bounce and a pumping level. Where the heads lose the track a torn band climbs the picture.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B05](https://www.vhs.productions/#B05)
+- Try it: [observer-l.github.io/vhs-studio/#B05](https://observer-l.github.io/vhs-studio/#B05)
 - Code: app/src/reel/dc/Footage.tsx: Footage mode "vhs", props glitch, roll (Vhs)
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -407,7 +407,7 @@ A worn VHS copy: soft brightness that rings at edges, coarse late colour with re
 The picture on an old monitor, as a camera sees it: the bulging glass squeezes it toward the edges and bows its border, red and blue part away from the centre, and the phosphor glows, with scan lines, colour stripes and a dark bar drifting down.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B06](https://www.vhs.productions/#B06)
+- Try it: [observer-l.github.io/vhs-studio/#B06](https://observer-l.github.io/vhs-studio/#B06)
 - Code: app/src/reel/dc/Footage.tsx: Footage mode "crt", props bulge, phosphor, tilt, screen, fringe (Crt)
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -425,7 +425,7 @@ The picture on an old monitor, as a camera sees it: the bulging glass squeezes i
 A halftone screen on the tube: one round dot in every cell of a square grid, sized by the brightness under it, in a cool blue-white.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B07](https://www.vhs.productions/#B07)
+- Try it: [observer-l.github.io/vhs-studio/#B07](https://observer-l.github.io/vhs-studio/#B07)
 - Code: engine/crt/gl/shaders.ts (SIGNAL, plate()): uPlateFx; engine/crt/gl/look.ts Plate "dots", uPlateCell
 - Used in: CRT film (cell 13), grid loop (cells 14 to 22)
 
@@ -439,7 +439,7 @@ A halftone screen on the tube: one round dot in every cell of a square grid, siz
 The picture as tall tiles in a few steps of grey, with a dark seam between the columns. Now and then a tile flips to the next step as the noise under it changes.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B08](https://www.vhs.productions/#B08)
+- Try it: [observer-l.github.io/vhs-studio/#B08](https://observer-l.github.io/vhs-studio/#B08)
 - Code: engine/crt/gl/shaders.ts (SIGNAL, plate()): uPlateFx; engine/crt/gl/look.ts Plate "mosaic", uPlateCell
 - Used in: CRT film engine (not used in a cut)
 
@@ -453,7 +453,7 @@ The picture as tall tiles in a few steps of grey, with a dark seam between the c
 The picture as a thermal camera's read-out: brightness cut into fifteen steps and coloured on a scale from black through blue, cyan and white to yellow, orange and red.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B09](https://www.vhs.productions/#B09)
+- Try it: [observer-l.github.io/vhs-studio/#B09](https://observer-l.github.io/vhs-studio/#B09)
 - Code: engine/crt/gl/shaders.ts (SIGNAL, plate()): uPlateFx; engine/crt/gl/look.ts Plate "heat" (heat())
 - Used in: CRT film (gain 0.42 to 0.5), grid loop (0.5)
 
@@ -467,7 +467,7 @@ The picture as a thermal camera's read-out: brightness cut into fifteen steps an
 Pure black and white: brightness cut at one level, with only a narrow step between, in a cool blue-white.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B10](https://www.vhs.productions/#B10)
+- Try it: [observer-l.github.io/vhs-studio/#B10](https://observer-l.github.io/vhs-studio/#B10)
 - Code: engine/crt/gl/shaders.ts (SIGNAL, plate()): uPlateFx; engine/crt/gl/look.ts Plate "hard"
 - Used in: CRT film
 
@@ -481,7 +481,7 @@ Pure black and white: brightness cut at one level, with only a narrow step betwe
 The picture in its own colours on the tube, with a control over how much colour is kept: 1 unchanged, 0 grey, above 1 pushed. On black-and-white footage only the brightness changes.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B11](https://www.vhs.productions/#B11)
+- Try it: [observer-l.github.io/vhs-studio/#B11](https://observer-l.github.io/vhs-studio/#B11)
 - Code: engine/crt/gl/shaders.ts (SIGNAL, plate()): uPlateFx; engine/crt/gl/look.ts Plate "colour", uPlateSat
 - Used in: CRT film (the archive opening: sat 1.2, gain 0.62, gamma 1.25)
 
@@ -497,7 +497,7 @@ An analogue scan processor: the video does not light the screen, it bends a rast
 Note: It is heavy, about 51 passes a frame: on a slow computer it plays slower, never skipping a frame. It needs a browser that can draw into float buffers, a part of WebGL 2. Where there are none, the picture stays empty and the page says so.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B12](https://www.vhs.productions/#B12)
+- Try it: [observer-l.github.io/vhs-studio/#B12](https://observer-l.github.io/vhs-studio/#B12)
 - Code: engine/machina/video/scan.ts (the machine and its numbers), engine/machina/gl/scan.ts and scan-shaders.ts (its passes), engine/machina/video/looks.ts (LOOKS.hand, LOOKS.profile), engine/machina/gl/dub-deck.ts and dub-stage.ts (the tape at its source); engine/machina/shots.ts hand(), profile()
 - Used in: vector film, choir cut (the hand, the face)
 
@@ -517,7 +517,7 @@ A video colourizer: brightness is looked up in a wheel of colours that keeps tur
 Note: Its colours turn in a loop that starts again every 40 frames. It brings its own tube, lens and camera: tube and lens filters change it only when they come after it.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B13](https://www.vhs.productions/#B13)
+- Try it: [observer-l.github.io/vhs-studio/#B13](https://observer-l.github.io/vhs-studio/#B13)
 - Code: engine/machina/video/treat.ts, engine/machina/video/looks.ts, engine/machina/gl/shaders.ts (VIDEO): kind "synth" (LOOKS.eye)
 - Used in: vector film, choir cut (the eye, the faces); grid loop
 
@@ -534,7 +534,7 @@ A picture through a studio chain pushed too far: an overloaded camera tube, a pr
 Note: Its states switch on a 40-frame schedule, and each round the tape is struck twice, with a different fault each time. Hold one state to stop the switching and, with Loop off, the faults. It is set for a dark subject against a light wall. It is heavy, about 66 passes a frame: on a slow computer it plays slower, never skipping a state. It needs a browser that can draw into float buffers, a part of WebGL 2. Where there are none, the picture stays empty and the page says so.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B14](https://www.vhs.productions/#B14)
+- Try it: [observer-l.github.io/vhs-studio/#B14](https://observer-l.github.io/vhs-studio/#B14)
 - Code: engine/machina/video/treat.ts (Video, kind pickup; Deck), engine/machina/gl/pickup.ts and pickup-engine.ts (its passes), engine/machina/video/looks.ts (FIGURE_CAMERA, FIGURE_STATES, the schedule); engine/machina/shots.ts figure(), FIGURE_CAM; engine/machina/gl/look.ts (Lens.knee, matrix)
 - Used in: vector film, choir cut (the figure)
 
@@ -554,7 +554,7 @@ The picture as grain: a dot wherever a throw of dice falls under the brightness,
 Note: It brings its own tube, lens and camera: tube and lens filters change it only when they come after it.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B15](https://www.vhs.productions/#B15)
+- Try it: [observer-l.github.io/vhs-studio/#B15](https://observer-l.github.io/vhs-studio/#B15)
 - Code: engine/machina/video/treat.ts, engine/machina/video/looks.ts, engine/machina/gl/shaders.ts (VIDEO): kind "stipple" (LOOKS.hands)
 - Used in: vector film, choir cut (the two hands)
 
@@ -571,7 +571,7 @@ A tape that has lost its colour lock: bands of the picture in one colour only, r
 Note: It is shown over the look of Colourizer, B13, at its default settings, with that filter's own tube, lens and camera. With both in a stack, the later one replaces the other.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B16](https://www.vhs.productions/#B16)
+- Try it: [observer-l.github.io/vhs-studio/#B16](https://observer-l.github.io/vhs-studio/#B16)
 - Code: engine/machina/video/treat.ts, engine/machina/video/looks.ts, engine/machina/gl/shaders.ts (VIDEO): uBands (Video.bands); LOOKS.eye
 - Used in: vector film, choir cut (the eye)
 
@@ -584,7 +584,7 @@ Note: It is shown over the look of Colourizer, B13, at its default settings, wit
 A worn VHS tape whose tracking keeps slipping: every few seconds the picture tears into noise and sheared lines and jumps out of vertical hold, then settles back into a soft, steady but worn copy with late colour, snow and lifted blacks.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#B17](https://www.vhs.productions/#B17)
+- Try it: [observer-l.github.io/vhs-studio/#B17](https://observer-l.github.io/vhs-studio/#B17)
 - Code: app/src/reel/draw.tsx: WornTape and tapeAt (the tape of E08's Worn tape switch), drawn by Footage mode "vhs" (Vhs) in app/src/reel/dc/Footage.tsx
 - Used in: Reel, director's cut only
 
@@ -601,7 +601,7 @@ A worn VHS tape whose tracking keeps slipping: every few seconds the picture tea
 Primary film color grading applied after the tube: exposure stops, contrast, selective highlights and shadows, white balance warmth and tint, saturation and matte black lift.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B18](https://www.vhs.productions/#B18)
+- Try it: [observer-l.github.io/vhs-studio/#B18](https://observer-l.github.io/vhs-studio/#B18)
 - Code: engine/machina/gl/shaders.ts (final): uGradeOn, uGradeA, uGradeB; engine/machina/gl/look.ts Lens.grade
 - Used in: Color grading pass
 
@@ -623,7 +623,7 @@ Hardware-accelerated WebGL 2 3D LUT color transform: choose one of five built-in
 Note: Load any standard 3D .cube file from the controls panel to grade with your own LUT. Custom LUTs stay strictly in your browser.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#B19](https://www.vhs.productions/#B19)
+- Try it: [observer-l.github.io/vhs-studio/#B19](https://observer-l.github.io/vhs-studio/#B19)
 - Code: engine/machina/gl/lut.ts; engine/machina/gl/shaders.ts (final): uLut, uLutSize, uLutStrength
 - Used in: Cinema print 3D LUTs (.cube)
 
@@ -655,7 +655,7 @@ Note: Load any standard 3D .cube file from the controls panel to grade with your
 A simple lens fringe: the picture is split into red, green and blue, each enlarged a slightly different amount about the centre, the outer two softened, and the three added back. Nothing is shifted sideways, so the frame edges get no hard coloured lines.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C01](https://www.vhs.productions/#C01)
+- Try it: [observer-l.github.io/vhs-studio/#C01](https://observer-l.github.io/vhs-studio/#C01)
 - Code: app/src/reel/fx/PostFX.tsx: PostFX prop aberration
 - Used in: The square films (15 s Main and 30 s Main30)
 
@@ -668,7 +668,7 @@ A simple lens fringe: the picture is split into red, green and blue, each enlarg
 Aberration built the way glass makes it: the picture is resampled at several points along the spectrum, each enlarged a little differently about the centre and added back in its own colour, so every edge smears into a smooth rainbow that widens toward the corners.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C02](https://www.vhs.productions/#C02)
+- Try it: [observer-l.github.io/vhs-studio/#C02](https://observer-l.github.io/vhs-studio/#C02)
 - Code: app/src/reel/lens.tsx: Lens props ca, curve, steps
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -683,7 +683,7 @@ Aberration built the way glass makes it: the picture is resampled at several poi
 What the camera's lens and the print add last: barrel distortion, colour fringes toward the corners, a darkening vignette and grain. The defaults are those of a wide lens.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#C03](https://www.vhs.productions/#C03)
+- Try it: [observer-l.github.io/vhs-studio/#C03](https://observer-l.github.io/vhs-studio/#C03)
 - Code: engine/crt/gl/shaders.ts (final): uK, uCA, uVig, uGrain; engine/crt/gl/look.ts LENS, engine/crt/presets.ts WIDE_LENS
 - Used in: CRT film, vector film, grid loop
 
@@ -699,7 +699,7 @@ What the camera's lens and the print add last: barrel distortion, colour fringes
 The camera swung to one side of the glass with its lens wide open, so one side of the picture is nearer than the other and only a band is sharp. Out of focus every point becomes a disc with a bright rim, green behind the focus and magenta in front of it.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#C04](https://www.vhs.productions/#C04)
+- Try it: [observer-l.github.io/vhs-studio/#C04](https://observer-l.github.io/vhs-studio/#C04)
 - Code: engine/crt/gl/shaders.ts (focus): uAperture, uFocus, uBokeh, uFringe; engine/crt/gl/look.ts Cam.yaw/aperture/focus; engine/machina/presets.ts side()
 - Used in: CRT film (yaw 24 to 40, aperture 110 to 210), vector film
 
@@ -714,7 +714,7 @@ The camera swung to one side of the glass with its lens wide open, so one side o
 Light spreading in the lens: blurred copies of the picture at growing sizes are added back. The tube works in linear light, where a lit cell can be many times brighter than white, so highlights glow.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#C05](https://www.vhs.productions/#C05)
+- Try it: [observer-l.github.io/vhs-studio/#C05](https://observer-l.github.io/vhs-studio/#C05)
 - Code: engine/crt/gl/shaders.ts (down, up, final): uBloom; engine/crt/gl/look.ts Lens.bloom, bloomRadius
 - Used in: CRT film, vector film, grid loop
 
@@ -728,7 +728,7 @@ Light spreading in the lens: blurred copies of the picture at growing sizes are 
 The frame torn sideways in bands: its height is cut into a few chunky bands, each pushed left or right, with a new layout every other frame. Always on, or in short hits that die away.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C06](https://www.vhs.productions/#C06)
+- Try it: [observer-l.github.io/vhs-studio/#C06](https://observer-l.github.io/vhs-studio/#C06)
 - Code: app/src/reel/lens.tsx: Lens prop tear { amt, seed, bands }
 - Used in: Reel (44 s, 4K) and its director's cut; the same tear is in the square films' PostFX
 
@@ -743,7 +743,7 @@ The frame torn sideways in bands: its height is cut into a few chunky bands, eac
 A worn surface over the picture: generated grain that changes every other frame, dust, scratches and fibres, some still and some moving, a photographed scratch sheet that shifts every 0.4 seconds, a cloudy haze and a vignette.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C07](https://www.vhs.productions/#C07)
+- Try it: [observer-l.github.io/vhs-studio/#C07](https://observer-l.github.io/vhs-studio/#C07)
 - Code: app/src/reel/fx/Texture.tsx: Texture props grain, dust, sheet (haze 0.5 and vignette 0.35 as in the films)
 - Used in: The square films (15 s Main and 30 s Main30)
 
@@ -758,7 +758,7 @@ A worn surface over the picture: generated grain that changes every other frame,
 A worn print's surface over the finished picture: photographed grain, new every other frame and faint even in the blacks, dust, scratches and fibres, a photographed scratch sheet that shifts every 0.4 seconds, a vignette and an exposure that dips now and then.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C08](https://www.vhs.productions/#C08)
+- Try it: [observer-l.github.io/vhs-studio/#C08](https://observer-l.github.io/vhs-studio/#C08)
 - Code: app/src/reel/dc/Film.tsx: Film props grain, dust, sheet, vignette, flicker
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -775,7 +775,7 @@ A worn print's surface over the finished picture: photographed grain, new every 
 Wear printed into the picture: coarse grain, a scratched sheet lit over the picture and laid dark into it, and scratches down the gate that stay a few frames and then move. A new piece of the sheet every other frame.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C09](https://www.vhs.productions/#C09)
+- Try it: [observer-l.github.io/vhs-studio/#C09](https://observer-l.github.io/vhs-studio/#C09)
 - Code: app/src/reel/dc/Footage.tsx: Footage prop rough (Rough)
 - Used in: Reel (44 s, 4K) and its director's cut
 
@@ -788,7 +788,7 @@ Wear printed into the picture: coarse grain, a scratched sheet lit over the pict
 Daylight leaking in through a gap in the camera: it floods in from one edge, white where it is strongest, then yellow, orange and deep red as it thins, its edge bent by noise. A new leak comes every second, each from its own side.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#C10](https://www.vhs.productions/#C10)
+- Try it: [observer-l.github.io/vhs-studio/#C10](https://observer-l.github.io/vhs-studio/#C10)
 - Code: app/src/reel/dc/Film.tsx: Film prop leak { amount, seed } (Leak)
 - Used in: Reel, director's cut only
 
@@ -802,7 +802,7 @@ Daylight leaking in through a gap in the camera: it floods in from one edge, whi
 The camera's lens fails to bring every colour to one size: red and blue land apart, not at all in the middle of the frame and most in its corners, so bright edges get a red fringe on one side and a blue one on the other. It acts on the light before exposure and grain.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#C11](https://www.vhs.productions/#C11)
+- Try it: [observer-l.github.io/vhs-studio/#C11](https://observer-l.github.io/vhs-studio/#C11)
 - Code: engine/crt/gl/shaders.ts (final): uCA; engine/crt/gl/look.ts Lens.ca
 - Used in: CRT film, vector film, grid loop (0.016 on the clean picture, less as the camera nears the cells; 0.014 to 0.02 in most shots, 0.035 to 0.05 in a few held ones, about 0.1 on the worst frame of a cut)
 
@@ -815,7 +815,7 @@ The camera's lens fails to bring every colour to one size: red and blue land apa
 An optical diffusion filter and film-base red halation: bright highlights bloom into a silky mist, hot edges spill a warm crimson-orange glow, shadows lift into gentle atmospheric haze and fine detail softens.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#C12](https://www.vhs.productions/#C12)
+- Try it: [observer-l.github.io/vhs-studio/#C12](https://observer-l.github.io/vhs-studio/#C12)
 - Code: engine/machina/gl/shaders.ts (final): uHalation, uBloom; engine/crt/gl/look.ts Lens.bloom, Tube.halo, Cam.defocus
 - Used in: Optical diffusion & 35mm halation
 
@@ -832,7 +832,7 @@ An optical diffusion filter and film-base red halation: bright highlights bloom 
 Non-destructive cinema aspect matte bars (4:3, 1.66, 1.85, 2.00, 2.39 Scope) paired with organic handheld camera drift, breathing and subtle roll with automatic edge framing.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#C13](https://www.vhs.productions/#C13)
+- Try it: [observer-l.github.io/vhs-studio/#C13](https://observer-l.github.io/vhs-studio/#C13)
 - Code: engine/machina/gl/shaders.ts (final): uBars; app/src/engine/effects.ts applyCamMods()
 - Used in: Cinema framing & handheld motion
 
@@ -865,7 +865,7 @@ The camera is pulled through the picture: the outgoing picture rushes at the len
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D01](https://www.vhs.productions/#D01)
+- Try it: [observer-l.github.io/vhs-studio/#D01](https://observer-l.github.io/vhs-studio/#D01)
 - Code: engine/machina/gl/shaders.ts (warp): through; engine/machina/film.ts Enter "through"
 - Used in: vector film, standard cut (pre 6, post 9)
 
@@ -881,7 +881,7 @@ The two pictures are one strip pulled through the frame: slowly, very fast acros
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D02](https://www.vhs.productions/#D02)
+- Try it: [observer-l.github.io/vhs-studio/#D02](https://observer-l.github.io/vhs-studio/#D02)
 - Code: engine/machina/gl/shaders.ts (warp): whip; engine/machina/film.ts Enter "whip"
 - Used in: vector film, standard cut (pre 5, post 6)
 
@@ -897,7 +897,7 @@ A line crosses the frame with the next picture behind it, and that picture's las
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D03](https://www.vhs.productions/#D03)
+- Try it: [observer-l.github.io/vhs-studio/#D03](https://observer-l.github.io/vhs-studio/#D03)
 - Code: engine/machina/gl/shaders.ts (warp): drag; engine/machina/film.ts Enter "drag"
 - Used in: vector film, standard cut (pre 4, post 6)
 
@@ -913,7 +913,7 @@ The frame comes apart into blocks that go over to the next picture: bands thrown
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D04](https://www.vhs.productions/#D04)
+- Try it: [observer-l.github.io/vhs-studio/#D04](https://observer-l.github.io/vhs-studio/#D04)
 - Code: engine/machina/gl/shaders.ts (warp): glitch; engine/machina/film.ts Enter "glitch", during()
 - Used in: vector film, choir cut (pre 4, post 6)
 
@@ -929,7 +929,7 @@ The vertical hold lets go: the picture slips off the glass, slowly then fast, an
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D05](https://www.vhs.productions/#D05)
+- Try it: [observer-l.github.io/vhs-studio/#D05](https://observer-l.github.io/vhs-studio/#D05)
 - Code: engine/machina/gl/shaders.ts (warp): roll; engine/machina/film.ts Enter "roll"
 - Used in: vector film, choir cut (its first version: pre 5, post 7)
 
@@ -945,7 +945,7 @@ The next picture is written over the last one line by line from the top, as a sl
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D06](https://www.vhs.productions/#D06)
+- Try it: [observer-l.github.io/vhs-studio/#D06](https://observer-l.github.io/vhs-studio/#D06)
 - Code: engine/machina/gl/shaders.ts (warp): scan; engine/machina/film.ts Enter "scan"
 - Used in: vector film, choir cut (its first version: pre 2, post 6)
 
@@ -960,7 +960,7 @@ One picture is switched off and the next switched on, as a tube does it: the out
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D07](https://www.vhs.productions/#D07)
+- Try it: [observer-l.github.io/vhs-studio/#D07](https://observer-l.github.io/vhs-studio/#D07)
 - Code: engine/machina/gl/shaders.ts (warp): power; engine/machina/film.ts Enter "power"
 - Used in: vector film, choir cut (pre 5, post 7)
 
@@ -974,7 +974,7 @@ Note: It plays in a loop: the chosen video holds, gives way to one of the sample
 A ring of glass runs out from the middle of the frame and bends what lies under it toward the centre, each colour a little more than the last. A new ring starts about once a second, less often when it runs out slowly.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D08](https://www.vhs.productions/#D08)
+- Try it: [observer-l.github.io/vhs-studio/#D08](https://observer-l.github.io/vhs-studio/#D08)
 - Code: engine/machina/gl/shaders.ts (warp): ring (uRing, uRingAt); engine/machina/film.ts Spec.ring
 - Used in: vector film (strength 0.02 to 0.03, ten frames)
 
@@ -991,7 +991,7 @@ A change of channel: a hard cut in which the old picture is lost to the noise of
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D09](https://www.vhs.productions/#D09)
+- Try it: [observer-l.github.io/vhs-studio/#D09](https://observer-l.github.io/vhs-studio/#D09)
 - Code: engine/machina/film.ts Enter "static", during(); engine/crt/gl/shaders.ts (SIGNAL) uStatic
 - Used in: vector film, choir cut (pre 4, post 6), grid loop (pre 2, post 3)
 
@@ -1007,7 +1007,7 @@ An edit on a worn tape: a hard cut where the heads lose the track of the old pic
 Note: It plays in a loop: the chosen video holds, gives way to one of the sample videos, and comes back.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#D10](https://www.vhs.productions/#D10)
+- Try it: [observer-l.github.io/vhs-studio/#D10](https://observer-l.github.io/vhs-studio/#D10)
 - Code: engine/machina/film.ts Enter "tape", during(); engine/crt/gl/shaders.ts (SIGNAL) uTape, uTrack
 - Used in: vector film, choir cut (pre 5, post 7)
 
@@ -1036,7 +1036,7 @@ A fine colour tube: behind its slot mask every cell is a red, green or blue lamp
 Note: Closer takes the camera in to a handful of cells. They are lamps: the glow follows the cells in view, and close up the camera stops down so they stay red, green and blue.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E01](https://www.vhs.productions/#E01)
+- Try it: [observer-l.github.io/vhs-studio/#E01](https://observer-l.github.io/vhs-studio/#E01)
 - Code: engine/crt/gl/shaders.ts (tube); engine/crt/gl/look.ts TUBE; engine/machina/presets.ts KIND, crt(); engine/crt/presets.ts look(), glowFor()
 - Used in: CRT film (every shot on the set's own tube), vector film (most of both cuts)
 
@@ -1053,7 +1053,7 @@ A colour tube with an aperture grille: unbroken stripes of red, green and blue p
 Note: Closer takes the camera in to a handful of cells. They are lamps: the glow follows the cells in view, and close up the camera stops down so they stay red, green and blue.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E02](https://www.vhs.productions/#E02)
+- Try it: [observer-l.github.io/vhs-studio/#E02](https://observer-l.github.io/vhs-studio/#E02)
 - Code: engine/crt/gl/shaders.ts (tube); engine/crt/gl/look.ts TUBE; engine/machina/presets.ts KIND, crt(); engine/crt/presets.ts look(), glowFor()
 - Used in: vector film (the opening chapter, the third, the choir cut and its screens)
 
@@ -1070,7 +1070,7 @@ A small portable set: few, fat cells and few scan lines, cut deep, so the pictur
 Note: Closer takes the camera in to a handful of cells. They are lamps: the glow follows the cells in view, and close up the camera stops down so they stay red, green and blue.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E03](https://www.vhs.productions/#E03)
+- Try it: [observer-l.github.io/vhs-studio/#E03](https://observer-l.github.io/vhs-studio/#E03)
 - Code: engine/crt/gl/shaders.ts (tube); engine/crt/gl/look.ts TUBE; engine/machina/presets.ts KIND, crt(); engine/crt/presets.ts look(), glowFor()
 - Used in: vector film engine (KIND.coarse; not used in a cut)
 
@@ -1087,7 +1087,7 @@ The fine slot mask fed a coarse picture: fewer than half the scan lines, cut dee
 Note: Closer takes the camera in to a handful of cells. They are lamps: the glow follows the cells in view, and close up the camera stops down so they stay red, green and blue.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E04](https://www.vhs.productions/#E04)
+- Try it: [observer-l.github.io/vhs-studio/#E04](https://observer-l.github.io/vhs-studio/#E04)
 - Code: engine/crt/gl/shaders.ts (tube); engine/crt/gl/look.ts TUBE; engine/machina/presets.ts KIND, crt(); engine/crt/presets.ts look(), glowFor()
 - Used in: CRT film (LINES: its fourth chapter), vector film (its second and fourth chapters, the choir cut's screens)
 
@@ -1104,7 +1104,7 @@ A monochrome monitor: one phosphor and no mask, so the picture is in one colour 
 Note: Closer takes the camera in until a few scan lines fill the frame. There are no cells, however close it goes, and the glow follows what is in view.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E05](https://www.vhs.productions/#E05)
+- Try it: [observer-l.github.io/vhs-studio/#E05](https://observer-l.github.io/vhs-studio/#E05)
 - Code: engine/crt/gl/shaders.ts (tube); engine/crt/gl/look.ts TUBE; engine/machina/presets.ts KIND, crt(); engine/crt/presets.ts look(), glowFor()
 - Used in: CRT film (green and amber), vector film, both cuts (all three; blue-white under the scan processor)
 
@@ -1120,7 +1120,7 @@ Note: Closer takes the camera in until a few scan lines fill the frame. There ar
 The tube as a fast shutter sees it: the beam writes the picture line by line and each line fades almost at once, so the camera catches a bright band where the beam has just been, with afterglow above it. Shown on a tube with deep scan lines, seen from one side.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E06](https://www.vhs.productions/#E06)
+- Try it: [observer-l.github.io/vhs-studio/#E06](https://observer-l.github.io/vhs-studio/#E06)
 - Code: engine/crt/gl/shaders.ts (tube): uShutter, uShutterAt, uShutterFall; engine/crt/presets.ts SHUTTER()
 - Used in: CRT film (speed 0.042 to 0.2 a frame, fall 4.5 to 7)
 
@@ -1137,7 +1137,7 @@ The picture on the screens of a photographed place: a wall of security monitors,
 Note: The frame is 16:9 here, whatever the shape of your video. Span all screens changes only the places with more than one screen.
 
 - Kind: shader filter (WebGL 2 engine)
-- Try it: [vhs.productions/#E07](https://www.vhs.productions/#E07)
+- Try it: [observer-l.github.io/vhs-studio/#E07](https://observer-l.github.io/vhs-studio/#E07)
 - Code: engine/machina/gl/shaders.ts (room); engine/machina/gl/look.ts Room, roomUniforms; engine/machina/presets.ts inPlace, onScreens, partsOf; engine/machina/places.ts
 - Used in: vector film (both cuts)
 
@@ -1151,7 +1151,7 @@ Note: The frame is 16:9 here, whatever the shape of your video. Span all screens
 An old television switched on with a tape running: a spot of light in the middle of the glass is drawn out into a line, which opens into a picture far too bright and a little too large that overshoots and steadies. It repeats, the set dark for 0.4 seconds before each switch-on.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#E08](https://www.vhs.productions/#E08)
+- Try it: [observer-l.github.io/vhs-studio/#E08](https://observer-l.github.io/vhs-studio/#E08)
 - Code: app/src/reel/dc/Footage.tsx: Footage props tube, power, aspect, soft (Crt, WARM_UP, tubeFace)
 - Used in: Reel, director's cut only
 
@@ -1179,7 +1179,7 @@ A thermal read-out built from bars: the frame is cut into columns, each samples 
 Note: The heat is read from the picture's brightness on a coarse grid, so fine detail does not show.
 
 - Kind: browser filter (SVG and CSS), first only
-- Try it: [vhs.productions/#F01](https://www.vhs.productions/#F01)
+- Try it: [observer-l.github.io/vhs-studio/#F01](https://observer-l.github.io/vhs-studio/#F01)
 - Code: app/src/reel/kit/Thermal.tsx: Thermal props field, cols, cell, slip
 - Used in: The square films (scene S07 Heat)
 
@@ -1197,7 +1197,7 @@ A camera in front of planes at different depths: each is scaled and shifted by t
 Note: The picture is a card smaller than the frame, so the specks behind it can be seen. The camera's move takes one loop of the video, or 8 seconds if the video is longer.
 
 - Kind: browser filter (SVG and CSS)
-- Try it: [vhs.productions/#F03](https://www.vhs.productions/#F03)
+- Try it: [observer-l.github.io/vhs-studio/#F03](https://observer-l.github.io/vhs-studio/#F03)
 - Code: app/src/reel/kit/Depth.tsx: Camera, Plane, Motes
 - Used in: The 30 s square film (Main30)
 
@@ -1212,7 +1212,7 @@ Note: The picture is a card smaller than the frame, so the specks behind it can 
 The picture recorded twice, a moment before and a moment after: the earlier in orange, the later in blue, added together. Whatever holds still stays grey and whatever moves comes apart into the two colours, like a lens fringe in time instead of space.
 
 - Kind: browser filter (SVG and CSS), first only
-- Try it: [vhs.productions/#F04](https://www.vhs.productions/#F04)
+- Try it: [observer-l.github.io/vhs-studio/#F04](https://observer-l.github.io/vhs-studio/#F04)
 - Code: app/src/reel/dc/Footage.tsx: Footage prop split
 - Used in: Reel, director's cut only
 
@@ -1227,7 +1227,7 @@ Earlier moments of the picture left burning in, as on a long exposure: each is l
 Note: Each echo is another copy of the video playing, so many echoes are heavy on a slow computer.
 
 - Kind: browser filter (SVG and CSS), first only
-- Try it: [vhs.productions/#F05](https://www.vhs.productions/#F05)
+- Try it: [observer-l.github.io/vhs-studio/#F05](https://observer-l.github.io/vhs-studio/#F05)
 - Code: app/src/reel/dc/Footage.tsx: Footage props echo, echoGap
 - Used in: Reel, director's cut only
 
@@ -1243,7 +1243,7 @@ A camera that reads its frame out line by line from the top: each thin band of t
 Note: It has a subject of its own, a spoked wheel, and does not use your video. It plays in a loop of 4 seconds.
 
 - Kind: browser filter (SVG and CSS), first only, has a subject of its own and takes no footage
-- Try it: [vhs.productions/#F06](https://www.vhs.productions/#F06)
+- Try it: [observer-l.github.io/vhs-studio/#F06](https://observer-l.github.io/vhs-studio/#F06)
 - Code: app/src/reel/dc/Footage.tsx: Cutout prop shutter
 - Used in: Reel, director's cut only
 

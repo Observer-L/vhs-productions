@@ -106,7 +106,7 @@ md.push(`#A13+C02?A13.track=0.6&C02.amount=40        two filters; settings carry
 md.push(`#none                                       the footage as it is`);
 md.push("```");
 md.push("");
-md.push(`Open it as \`https://www.vhs.productions/#A13+E03\`, or on your own copy as \`http://127.0.0.1:5174/#A13+E03\`. A setting is written only when it differs from its default. The rules of a stack:`);
+md.push(`Open it as \`https://observer-l.github.io/vhs-studio/#A13+E03\`, or on your own copy as \`http://127.0.0.1:5174/#A13+E03\`. A setting is written only when it differs from its default. The rules of a stack:`);
 md.push("");
 md.push(`- All the shader filters of a stack make one picture. The engine is one machine (a signal, a tube, a lens, a camera), and each shader filter is a setting of that machine; where two set the same thing, the later one wins.`);
 md.push(`- Shader filters always come before browser filters, which treat the picture the engine made. A shader cannot read a browser-filtered picture.`);
@@ -131,7 +131,7 @@ for (const g of groups) {
       md.push("");
     }
     md.push(`- Kind: ${f.kind === "shader" ? "shader filter (WebGL 2 engine)" : "browser filter (SVG and CSS)"}${f.firstOnly ? ", first only" : ""}${f.takesFootage ? "" : ", has a subject of its own and takes no footage"}`);
-    md.push(`- Try it: [vhs.productions/${f.address}](https://www.vhs.productions/${f.address})`);
+    md.push(`- Try it: [observer-l.github.io/vhs-studio/${f.address}](https://observer-l.github.io/vhs-studio/${f.address})`);
     md.push(`- Code: ${cell(f.source)}`);
     md.push(`- Used in: ${cell(f.usedIn)}`);
     md.push("");

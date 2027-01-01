@@ -7,7 +7,7 @@ const NOTE_CELLS = "调大「贴近镜头」会将机位推近至仅剩少量发
 
 export const ZH: LocalePack = {
   ui: {
-    pageTitle: "VHS Productions · 复古模拟视频滤镜",
+    pageTitle: "VHS Studio · 复古模拟视频与胶片调色工作台",
 
     language: "语言",
     languageTitle: "切换界面语言",

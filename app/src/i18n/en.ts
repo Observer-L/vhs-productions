@@ -3,7 +3,7 @@ import type { UiStrings } from "./types";
 const joinEn = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
 export const EN_UI: UiStrings = {
-  pageTitle: "VHS Productions",
+  pageTitle: "VHS Studio",
 
   language: "Language",
   languageTitle: "Interface language",

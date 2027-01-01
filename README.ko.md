@@ -1,13 +1,13 @@
-# VHS Productions
+# VHS Studio
 
 [简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **한국어**
 
-브라우저에서 바로 실행되는 73종의 아날로그 동영상·사진 필터와 실시간 에디터입니다. 낡은 VHS 테이프, 브라운관(CRT), 비디오 신시사이저, 블랙 프로미스트 및 적색 할레이션, 기본 컬러 그레이딩, WebGL 2 3D LUT(`.cube`), 시네마 레터박스·핸드헬드 흔들림, 렌즈·필름 결함 및 전환 효과를 실제 하드웨어의 광학·신호 모델로 구현했습니다.
+브라우저에서 바로 실행되는 73종의 아날로그 동영상·사진 필터와 실시간 스튜디오입니다. 낡은 VHS 테이프, 브라운관(CRT), 비디오 신시사이저, 블랙 프로미스트 및 적색 할레이션, 기본 컬러 그레이딩, WebGL 2 3D LUT(`.cube`), 시네마 레터박스·핸드헬드 흔들림, 렌즈·필름 결함 및 전환 효과를 실제 하드웨어의 광학·신호 모델로 구현했습니다.
 
-**온라인 체험: [observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**. 로컬 동영상 및 사진(JPG/PNG/WebP) 업로드, 실시간 전/후 분할 비교, 엄선·사용자 프리셋, 원클릭 고화질 PNG/JPG 저장 및 MP4 내보내기까지 모두 브라우저 로컬에서 처리됩니다.
+**온라인 체험: [observer-l.github.io/vhs-studio](https://observer-l.github.io/vhs-studio/)**. 로컬 동영상 및 사진(JPG/PNG/WebP) 업로드, 실시간 전/후 분할 비교, 엄선·사용자 프리셋, 원클릭 고화질 PNG/JPG 저장 및 MP4 내보내기까지 모두 브라우저 로컬에서 처리됩니다.
 
-- **유지보수 및 기능 확장**: 观测者 ([@Observer-L](https://github.com/Observer-L)) · 홈페이지: [observer-l.github.io](https://observer-l.github.io)
-- **원작자**: [@dmitrykurash](https://x.com/dmitrykurash) · 원본 저장소: [dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions) · 원본 데모: [vhs.productions](https://www.vhs.productions)
+- **작성자**: [@Observer-L](https://github.com/Observer-L)
+- **기반 및 영감 출처**: [@dmitrykurash](https://x.com/dmitrykurash)의 오픈소스 프로젝트 [vhs-productions](https://github.com/dmitrykurash/vhs-productions)를 기반으로 개조·최적화했으며, [Iris (iris.crisalida.pictures)](https://iris.crisalida.pictures/)의 인터랙션과 필름 그레이딩에서 영감을 받았습니다.
 
 ![에디터 화면: 왼쪽에 적용된 필터 레이어, 추천 및 사용자 프리셋 패널과 전체 73개 필터 목록, 가운데에 실시간 미리보기 화면, 오른쪽에 샘플 영상과 세부 설정](docs/images/editor.jpg)
 
@@ -31,7 +31,7 @@
   - 상단 바에서 **简体中文 · English · 日本語 · 한국어**를 즉시 전환하며 전체 73개 필터·추천 프리셋·파라미터·검색을 100% 현지화.
 - **GitHub Pages 자동 배포 및 정적 호스팅 최적화**:
   - GitHub Actions 워크플로([`.github/workflows/pages.yml`](.github/workflows/pages.yml))를 추가해 `main` 푸시 시 `npm run typecheck`, `app/.media` 캐싱 빌드, GitHub Pages 배포를 자동 수행합니다.
-  - 파비콘과 정적 리소스를 상대 경로로 정리하고 `SITE_URL` 환경 변수를 지원하여 서브 경로(`/vhs-productions/`)에서도 다른 Pages 사이트를 덮어쓰지 않고 깔끔하게 배포됩니다.
+  - 파비콘과 정적 리소스를 상대 경로로 정리하고 `SITE_URL` 환경 변수를 지원하여 서브 경로(`/vhs-studio/`)에서도 다른 Pages 사이트를 덮어쓰지 않고 깔끔하게 배포됩니다.
   - `app/media.mjs`에서 필름 그레인 텍스처(`grain-1~4.png`)가 실제 PNG 포맷으로 출력되도록 보완하고 `.nojekyll`을 자동 생성해 정적 호스팅 호환성을 높였습니다.
 - **장시간 사용 시 성능 및 GPU/메모리 최적화**:
   - **WebGL 지연 할당 및 텍스처 재사용**: `focus` / `warp` / `room` / `bloom` / `pickup` 등 무거운 HDR 버퍼를 최초 사용 시에만 생성하고, 동일 해상도 프레임은 `texSubImage2D`로 재사용하며 정지·중복 프레임과 빈 벡터 업로드를 생략했습니다. 불필요한 풀사이즈 float mipmap과 블룸 0일 때의 13패스를 건너뛰며 삭제된 GPU 핸들 추적을 정리했습니다.
@@ -42,12 +42,12 @@
 
 저장소에 포함된 샘플 영상의 단일 프레임 결과물입니다. 이미지를 클릭하면 해당 필터 조합이 바로 에디터에서 열립니다:
 
-| [![휘어진 주사선 부조와 글로우가 감도는 손](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-productions/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![수직 주사선 굴곡으로 그려낸 옆얼굴](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-productions/#B12?footage=m-profile) | [![과구동 핑크·블루 실루엣과 주사선 스트릭](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-productions/#B14?state=pinklit) |
+| [![휘어진 주사선 부조와 글로우가 감도는 손](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-studio/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![수직 주사선 굴곡으로 그려낸 옆얼굴](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-studio/#B12?footage=m-profile) | [![과구동 핑크·블루 실루엣과 주사선 스트릭](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-studio/#B14?state=pinklit) |
 |:---:|:---:|:---:|
 | **B12** 아날로그 스캔 프로세서 + **C05** 블룸 | **B12** 아날로그 스캔 프로세서 | **B14** 과구동 스튜디오 체인 |
-| [![부드러운 번짐·색차 지연·트래킹 노이즈 띠가 있는 VHS 화면](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-productions/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![심하게 마모된 테이프와 넓은 노이즈 대역](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-productions/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![애퍼처 그릴 브라운관 위의 VHS 영상](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-productions/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
+| [![부드러운 번짐·색차 지연·트래킹 노이즈 띠가 있는 VHS 화면](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-studio/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![심하게 마모된 테이프와 넓은 노이즈 대역](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-studio/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![애퍼처 그릴 브라운관 위의 VHS 영상](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-studio/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
 | **A01** 대역폭 번짐 + **A02** 색차 지연 + **A13** VHS 테이프 + **C05** 블룸 | **A02** 색차 지연 + **A13** 마모된 VHS 테이프 | **A13** VHS 테이프 + **E02** 애퍼처 그릴 + **C05** 블룸 |
-| [![앰버 단색 모니터 위의 하프톤 망점](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-productions/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![깊은 주사선 위의 열화상 불꽃 화면](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-productions/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![그린 단색 모니터 위에서 맞닿으려는 두 손](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-productions/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
+| [![앰버 단색 모니터 위의 하프톤 망점](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-studio/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![깊은 주사선 위의 열화상 불꽃 화면](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-studio/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![그린 단색 모니터 위에서 맞닿으려는 두 손](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-studio/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
 | **B07** 브라운관 망점 + **E05** 단색 모니터 + **C05** 블룸 | **B09** 열화상 카메라 + **E04** 깊은 주사선 + **C05** 블룸 | **E05** 단색 모니터 + **C05** 블룸 |
 
 ## 포함된 필터 구성
@@ -73,8 +73,8 @@
 Node.js 22 이상이 필요합니다.
 
 ```bash
-git clone https://github.com/Observer-L/vhs-productions.git
-cd vhs-productions
+git clone https://github.com/Observer-L/vhs-studio.git
+cd vhs-studio
 npm install
 npm start
 ```
@@ -93,7 +93,7 @@ http://127.0.0.1:5174 를 엽니다. 최초 실행 시 `app/.media`에 경량 �
 #A13+E03+C08?A13.track=0.6             VHS 테이프 + 휴대용 TV + 필름 입자
 ```
 
-사이트 주소 뒤에 그대로 붙여 열면 됩니다: [observer-l.github.io/vhs-productions/#A13+E03+C08](https://observer-l.github.io/vhs-productions/#A13+E03+C08). 왼쪽 **프리셋** 패널에서 로컬 저장 및 JSON 백업도 가능합니다. 문법과 스택 규칙은 [docs/filters.md](docs/filters.md) 상단에 정리되어 있습니다.
+사이트 주소 뒤에 그대로 붙여 열면 됩니다: [observer-l.github.io/vhs-studio/#A13+E03+C08](https://observer-l.github.io/vhs-studio/#A13+E03+C08). 왼쪽 **프리셋** 패널에서 로컬 저장 및 JSON 백업도 가능합니다. 문법과 스택 규칙은 [docs/filters.md](docs/filters.md) 상단에 정리되어 있습니다.
 
 ## AI 코딩 에이전트와 함께 쓰기
 
@@ -145,6 +145,6 @@ npm run check:engine   # 헤드리스 Chrome에서 WebGL 호출 검증
 
 ## 라이선스 및 크레딧
 
-- [MIT](LICENSE), © 2026 Dmitry Kurash. 서드파티 저작물 및 미포함 항목 안내: [CREDITS.md](CREDITS.md).
-- 원작자: [@dmitrykurash](https://x.com/dmitrykurash) ([dmitrykurash/vhs-productions](https://github.com/dmitrykurash/vhs-productions)).
-- 유지보수 및 기능 확장: **观测者 ([@Observer-L](https://github.com/Observer-L))** · [observer-l.github.io](https://observer-l.github.io).
+- **작성자**: [@Observer-L](https://github.com/Observer-L) · [observer-l.github.io](https://observer-l.github.io).
+- 이 프로젝트는 [@dmitrykurash](https://x.com/dmitrykurash)의 [vhs-productions](https://github.com/dmitrykurash/vhs-productions)를 기반으로 개조·최적화했으며, [Iris](https://iris.crisalida.pictures/)(`https://iris.crisalida.pictures/`)의 워크플로와 필름 색보정에서 영감을 받았습니다.
+- 라이선스: [MIT](LICENSE) (원본 저작권 © 2026 Dmitry Kurash, 서드파티 고지는 [CREDITS.md](CREDITS.md) 참고).

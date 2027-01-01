@@ -1648,16 +1648,16 @@ if (part("page")) {
   ok(unescape(meta("name", "description")) === DESCRIPTION, `the description is "${unescape(meta("name", "description"))}", not "${DESCRIPTION}"`);
   ok(unescape(meta("property", "og:description")) === DESCRIPTION && meta("property", "og:title") === /<title>([^<]*)<\/title>/.exec(html)?.[1] && meta("property", "og:title"), `og:title "${meta("property", "og:title")}", og:description "${unescape(meta("property", "og:description"))}"`);
   const title = /<title>([^<]*)<\/title>/.exec(html)?.[1];
-  ok(title === "VHS Productions" && meta("property", "og:title") === title && meta("name", "twitter:title") === title, `the title is "${title}", og:title "${meta("property", "og:title")}", twitter:title "${meta("name", "twitter:title")}", not all "VHS Productions"`);
+  ok(title === "VHS Studio" && meta("property", "og:title") === title && meta("name", "twitter:title") === title, `the title is "${title}", og:title "${meta("property", "og:title")}", twitter:title "${meta("name", "twitter:title")}", not all "VHS Studio"`);
   ok(meta("name", "twitter:card") === "summary_large_image", `twitter:card is "${meta("name", "twitter:card")}", not summary_large_image`);
   ok(!/noindex|nofollow/i.test(html) && !/name="robots"/i.test(html), "index.html still keeps the page from search engines (robots, noindex or nofollow)");
   // the page as a shared link shows it: its address, its name, its picture (app/og.jpg at /og.jpg, in the build at the site's root,
   // a JPEG of 1200 x 630 under 300 KB) and the picture's words
   {
-    const SITE = "https://www.vhs.productions/";
+    const SITE = "https://observer-l.github.io/vhs-studio/";
     const link = /<link rel="canonical" href="([^"]*)">/.exec(html)?.[1];
     ok(link === SITE && meta("property", "og:url") === SITE, `the canonical address is "${link}", og:url "${meta("property", "og:url")}", not both ${SITE}`);
-    ok(meta("property", "og:type") === "website" && meta("property", "og:site_name") === "VHS Productions", `og:type "${meta("property", "og:type")}", og:site_name "${meta("property", "og:site_name")}"`);
+    ok(meta("property", "og:type") === "website" && meta("property", "og:site_name") === "VHS Studio", `og:type "${meta("property", "og:type")}", og:site_name "${meta("property", "og:site_name")}"`);
     const card = { image: meta("property", "og:image"), width: meta("property", "og:image:width"), height: meta("property", "og:image:height"), type: meta("property", "og:image:type"), alt: unescape(meta("property", "og:image:alt")) };
     ok(card.image === `${SITE}og.jpg` && card.width === "1200" && card.height === "630" && card.type === "image/jpeg" && card.alt?.length > 20, `og:image ${JSON.stringify(card)}`);
     ok(meta("name", "twitter:image") === card.image && unescape(meta("name", "twitter:image:alt")) === card.alt, `twitter:image "${meta("name", "twitter:image")}", twitter:image:alt "${unescape(meta("name", "twitter:image:alt"))}": not og:image's`);
@@ -1832,7 +1832,7 @@ if (part("list"))
     {
       const brand = $("[data-top] .brand");
       const cas = $("[data-cassette]");
-      ok(brand && brand.firstElementChild === cas && cas?.nextElementSibling?.matches(".wordmark") && text($(".wordmark")) === "VHS.PRODUCTIONS", `the cassette is not just before the wordmark in the top bar: ${brand?.outerHTML?.slice(0, 120)}`);
+      ok(brand && brand.firstElementChild === cas && cas?.nextElementSibling?.matches(".wordmark") && text($(".wordmark")) === "VHS.STUDIO", `the cassette is not just before the wordmark in the top bar: ${brand?.outerHTML?.slice(0, 120)}`);
       ok(cas?.getAttribute("aria-hidden") === "true" && !$("a, button, input, [tabindex], [role]", cas) && $$("svg", cas).every((s) => s.getAttribute("focusable") === "false"), "the cassette is not hidden from assistive tech, or holds something to focus");
       const faces = $$(".cassette-body > .cassette-face", cas).map((f) => [...f.classList].find((c) => c !== "cassette-face"));
       ok(faces.sort().join(",") === "cassette-back,cassette-bottom,cassette-front,cassette-left,cassette-right,cassette-top", `the cassette's faces are ${faces.join(",")}`);
@@ -1885,18 +1885,18 @@ if (part("list"))
       const thin = Object.entries(CASSETTE_FACES).flatMap(([name, face]) => face.shapes.filter((s) => !(cassetteSmallest(s) * S >= 1)).map((s) => `${name} ${s.role} ${(cassetteSmallest(s) * S).toFixed(2)} px`));
       ok(S > 0 && !thin.length, `parts of the cassette's drawings under 1 px at ${ch}: ${thin.join(", ")}`);
     }
-    // the credit: the last cell of the left column, under the library: "Created by @dmitrykurash", the
-    // name a link to the X account that opens apart, reachable by keyboard
+    // the credit: the last cell of the left column, under the library: "Created by @Observer-L", the
+    // name a link to the GitHub profile that opens apart, reachable by keyboard
     step = "the credit";
     {
       const left = $("[data-left]");
       const cr = $("[data-credit]");
       ok(cr && left?.lastElementChild === cr && cr.matches(".panel.panel-credit") && cr.previousElementSibling?.matches(".panel-list"), `the credit is not the last cell of the left column, under the library: ${[...(left?.children ?? [])].map((c) => c.className).join(" | ")}`);
-      ok(text(cr).toUpperCase() === "CREATED BY @DMITRYKURASH" && text($(".credit-by", cr)).toUpperCase() === "CREATED BY", `the credit reads "${text(cr)}"`);
+      ok(text(cr).toUpperCase() === "CREATED BY @OBSERVER-L" && text($(".credit-by", cr)).toUpperCase() === "CREATED BY", `the credit reads "${text(cr)}"`);
       const links = $$("a", cr);
       const a = links[0];
-      ok(links.length === 1 && a.getAttribute("href") === "https://x.com/dmitrykurash" && a.getAttribute("target") === "_blank" && a.getAttribute("rel") === "noopener noreferrer", `the credit's link: ${a?.outerHTML?.slice(0, 200)}`);
-      ok(a?.matches(".credit-link") && text(a).toUpperCase() === "@DMITRYKURASH" && a.getAttribute("aria-label") === "Dmitry Kurash on X" && !a.hasAttribute("tabindex") && !a.closest("[inert]"), "the credit's link is not the name, labelled for a screen reader and reachable by keyboard");
+      ok(links.length === 1 && a.getAttribute("href") === "https://github.com/Observer-L" && a.getAttribute("target") === "_blank" && a.getAttribute("rel") === "noopener noreferrer", `the credit's link: ${a?.outerHTML?.slice(0, 200)}`);
+      ok(a?.matches(".credit-link") && text(a).toUpperCase() === "@OBSERVER-L" && a.getAttribute("aria-label") === "Observer-L on GitHub" && !a.hasAttribute("tabindex") && !a.closest("[inert]"), "the credit's link is not the name, labelled for a screen reader and reachable by keyboard");
     }
     const odd = btn.filter((b) => !b.matches(".dropdown-bar, .switch, .row-add, .layer-remove, .bar-button, .stage-button, .footage-tile, .footage-upload, .footage-fold, .footage-remove, .icon-button, .text-button, .export-close, .tab"));
     ok(!odd.length, `buttons of no known kind: ${odd.map((b) => b.outerHTML.slice(0, 80)).join("; ")}`);
@@ -4378,7 +4378,7 @@ if (part("phone"))
       step = "the mark on a phone: the cassette before the wordmark";
       ok($("[data-top] .brand")?.firstElementChild?.matches("[data-cassette]") && $("[data-cassette]")?.nextElementSibling?.matches(".wordmark"), "on a phone the cassette is not before the wordmark");
       step = "the credit at the foot of the page";
-      ok($("[data-credit]")?.parentElement === $(".app") && !$(".left [data-credit]") && $("[data-credit] a")?.getAttribute("href") === "https://x.com/dmitrykurash", `on a phone the credit is not a cell of the page itself: ${$("[data-credit]")?.parentElement?.className}`);
+      ok($("[data-credit]")?.parentElement === $(".app") && !$(".left [data-credit]") && $("[data-credit] a")?.getAttribute("href") === "https://github.com/Observer-L", `on a phone the credit is not a cell of the page itself: ${$("[data-credit]")?.parentElement?.className}`);
       step = "the Filters tab: the layers, with Reset and Clear, above the filters";
       const left = $(".left");
       ok(left && left.firstElementChild?.matches("[data-stack]") && left.contains($(".panel-list")) && $("[data-reset]", left.firstElementChild) && $("[data-clear]", left.firstElementChild), "on a phone the layers (with Reset and Clear) are not above the filters");

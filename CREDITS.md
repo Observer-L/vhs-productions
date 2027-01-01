@@ -1,6 +1,11 @@
 # Credits
 
-Created by Dmitry Kurash: [@dmitrykurash on X](https://x.com/dmitrykurash). The editor runs at [vhs.productions](https://www.vhs.productions).
+Author & maintainer: [@Observer-L](https://github.com/Observer-L). The live studio runs at [observer-l.github.io/vhs-studio](https://observer-l.github.io/vhs-studio/).
+
+## Origin & Inspiration
+
+- **Base project**: Adapted and expanded from [vhs-productions](https://github.com/dmitrykurash/vhs-productions) by Dmitry Kurash ([@dmitrykurash on X](https://x.com/dmitrykurash), [vhs.productions](https://www.vhs.productions)).
+- **Design & workflow inspiration**: Optical Black Pro-Mist / film halation, primary color grading, 3D LUT (`.cube`) workflow, live before/after wipe compare, photo still capture, and curated presets were inspired by [Iris](https://iris.crisalida.pictures/) (`https://iris.crisalida.pictures/`).
 
 The code of this repository is under the [MIT licence](LICENSE).
 

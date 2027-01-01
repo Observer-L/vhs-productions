@@ -905,8 +905,8 @@ const App: React.FC = () => {
   const credit = (
     <div className="panel panel-credit" data-credit="">
       <span className="credit-by">{ui.createdBy}</span>{" "}
-      <a className="credit-link" href="https://x.com/dmitrykurash" target="_blank" rel="noopener noreferrer" aria-label="Dmitry Kurash on X">
-        @dmitrykurash
+      <a className="credit-link" href="https://github.com/Observer-L" target="_blank" rel="noopener noreferrer" aria-label="Observer-L on GitHub">
+        @Observer-L
       </a>
     </div>
   );
@@ -1012,7 +1012,7 @@ const App: React.FC = () => {
       <header className="top" data-top="">
         <div className="brand">
           <Cassette />
-          <div className="wordmark">VHS.PRODUCTIONS</div>
+          <div className="wordmark">VHS.STUDIO</div>
         </div>
         <div className="top-actions">
           <div className="top-history" role="group" aria-label={`${ui.undo} / ${ui.redo}`}>

@@ -1,14 +1,14 @@
 {
-  "name": "vhs-productions",
+  "name": "vhs-studio",
   "version": "1.0.0",
-  "description": "69 analogue video filters for the browser (VHS tape, CRT tubes, video-synth instruments, lens, film, transitions) with the editor from vhs.productions. WebGL 2 shaders and React components, made to be used by motion designers and their coding agents.",
+  "description": "73 analogue video & photo filters for the browser (VHS tape, CRT tubes, Black Pro-Mist & film halation, color grading, 3D LUT .cube, cinema bars & handheld, video-synth instruments, lens, film, transitions) with an online studio editor. Adapted from @dmitrykurash/vhs-productions and inspired by iris.crisalida.pictures.",
   "private": true,
   "license": "MIT",
-  "author": "Dmitry Kurash (https://x.com/dmitrykurash)",
-  "homepage": "https://www.vhs.productions",
+  "author": "Observer-L (https://github.com/Observer-L)",
+  "homepage": "https://observer-l.github.io/vhs-studio/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dmitrykurash/vhs-productions.git"
+    "url": "git+https://github.com/Observer-L/vhs-studio.git"
   },
   "keywords": [
     "vhs",

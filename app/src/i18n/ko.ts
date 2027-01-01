@@ -7,7 +7,7 @@ const NOTE_CELLS = "「카메라 접근」을 높이면 몇 개의 발광 셀만
 
 export const KO: LocalePack = {
   ui: {
-    pageTitle: "VHS Productions · 아날로그 비디오 필터",
+    pageTitle: "VHS Studio · 아날로그 비디오 & 필름 스튜디오",
 
     language: "언어",
     languageTitle: "인터페이스 언어 변경",

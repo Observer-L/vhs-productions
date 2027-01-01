@@ -1,13 +1,13 @@
-# VHS Productions
+# VHS Studio
 
 **简体中文** | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-73 款运行在浏览器中的复古模拟视频与照片滤镜及实时编辑器：磨损 VHS 录像带、显像管、模拟视频合成器、黑柔与胶片红光晕、基础电影调色、3D LUT（支持 `.cube` 导入）、电影遮幅与手持微抖、磁带与故障转场。每一款滤镜都基于真实设备的物理与信号建模（信号、显像管、录放机、镜头），而非简单贴图叠加。
+73 款运行在浏览器中的复古模拟视频与照片滤镜及实时调色工作台：磨损 VHS 录像带、显像管、模拟视频合成器、黑柔与胶片红光晕、基础电影调色、3D LUT（支持 `.cube` 导入）、电影遮幅与手持微抖、磁带与故障转场。每一款滤镜都基于真实设备的物理与信号建模（信号、显像管、录放机、镜头），而非简单贴图叠加。
 
-**在线体验：[observer-l.github.io/vhs-productions](https://observer-l.github.io/vhs-productions/)**。支持上传本地视频与静态照片（JPG/PNG/WebP）、原片/效果实时分屏对比、10 套内置精选预设与自定义预设管理、一键保存高清静帧 PNG/JPG 以及本地 MP4 导出。全流程纯本地浏览器渲染，素材不会上传到任何服务器。
+**在线体验：[observer-l.github.io/vhs-studio](https://observer-l.github.io/vhs-studio/)**。支持上传本地视频与静态照片（JPG/PNG/WebP）、原片/效果实时分屏对比、10 套内置精选预设与自定义预设管理、一键保存高清静帧 PNG/JPG 以及本地 MP4 导出。全流程纯本地浏览器渲染，素材不会上传到任何服务器。
 
-- **维护与增强**：[@Observer-L](https://github.com/Observer-L)
-- **原项目作者**：[@dmitrykurash](https://x.com/dmitrykurash)
+- **作者**：[@Observer-L](https://github.com/Observer-L)
+- **项目来源与灵感致谢**：本项目基于 [@dmitrykurash](https://x.com/dmitrykurash) 的开源项目 [vhs-productions](https://github.com/dmitrykurash/vhs-productions) 进行深度改造与优化，并借鉴了 [Iris (iris.crisalida.pictures)](https://iris.crisalida.pictures/) 的交互工作流与胶片调色灵感。
 
 ![编辑器界面：左侧为已应用的滤镜图层栈、精选与自定义预设面板与全部 73 款滤镜库，中间为实时预览画面，右侧为示例素材与当前滤镜参数控制](docs/images/editor.jpg)
 
@@ -32,7 +32,7 @@
   - 顶栏支持 **简体中文、English、日本語、한국어** 实时切换，完整覆盖全部 73 款滤镜、精选预设、参数与界面文案，支持多语言关键词搜索。
 - **GitHub Pages 自动化部署与静态托管兼容优化**：
   - 新增 GitHub Actions 工作流（[`.github/workflows/pages.yml`](.github/workflows/pages.yml)），推送至 `main` 自动执行 `npm run typecheck`、构建并发布至 GitHub Pages，并通过缓存 `app/.media` 显著加速二次构建。
-  - 将构建产物中的图标与静态资源改为相对路径并支持 `SITE_URL` 环境变量，原生适配项目子路径（`/vhs-productions/`）部署，不覆盖同账号其他 Pages 站点。
+  - 将构建产物中的图标与静态资源改为相对路径并支持 `SITE_URL` 环境变量，原生适配项目子路径（`/vhs-studio/`）部署，不覆盖同账号其他 Pages 站点。
   - 优化 `app/media.mjs`，确保胶片颗粒贴图（`grain-1~4.png`）输出真实 PNG 编码，避免严格按扩展名返回 MIME 类型的静态托管出现解码问题，并自动生成 `.nojekyll`。
 - **长时运行性能与显存深度优化**：
   - **WebGL 惰性显存与纹理复用**：按需延迟编译/分配 `pickup`、`focus`、`warp`、`room`、`bloom` 等重型 HDR 浮点缓冲；静态空白矢量层跳过重复上传，同尺寸视频/图片帧改用 `texSubImage2D` 复用且跳过重复帧；无景深/转场时跳过全尺寸浮点 Mipmap，辉光为 0 时跳过 13 级 Bloom 通道，并修复显存对象追踪表清理。
@@ -43,12 +43,12 @@
 
 以下为仓库内置示例素材的单帧渲染效果，点击任意图片即可在在线编辑器中直接打开对应滤镜组合：
 
-| [![弯曲光栅线浮雕与辉光手部特写](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-productions/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![弯曲竖直光栅线勾勒的侧脸](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-productions/#B12?footage=m-profile) | [![过载粉蓝剪影与扫描拖尾](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-productions/#B14?state=pinklit) |
+| [![弯曲光栅线浮雕与辉光手部特写](docs/images/look-b12-hand.jpg)](https://observer-l.github.io/vhs-studio/#B12+C05?B12.copies=2&B12.haze=1&C05.bloom=1.3&C05.radius=40) | [![弯曲竖直光栅线勾勒的侧脸](docs/images/look-b12-profile.jpg)](https://observer-l.github.io/vhs-studio/#B12?footage=m-profile) | [![过载粉蓝剪影与扫描拖尾](docs/images/look-b14.jpg)](https://observer-l.github.io/vhs-studio/#B14?state=pinklit) |
 |:---:|:---:|:---:|
 | **B12** 模拟扫描处理器 + **C05** 高光辉光 | **B12** 模拟扫描处理器 | **B14** 过载演播室链路 |
-| [![柔和泛光、色度滞后与磁迹噪点带的 VHS 画面](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-productions/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![重度磨损磁带与大面积雪花失锁带](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-productions/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![特丽珑孔栅显像管上的 VHS 翻录画面](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-productions/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
+| [![柔和泛光、色度滞后与磁迹噪点带的 VHS 画面](docs/images/look-vhs-tape.jpg)](https://observer-l.github.io/vhs-studio/#A01+A02+A13+C05?A01.soft=1.5&A13.tape=0.6&A13.track=0.25&C05.radius=32&footage=socket) | [![重度磨损磁带与大面积雪花失锁带](docs/images/look-worn-tape.jpg)](https://observer-l.github.io/vhs-studio/#A02+A13?A02.chroma=12&A13.tape=1&A13.track=1&footage=visor) | [![特丽珑孔栅显像管上的 VHS 翻录画面](docs/images/look-tape-on-a-grille.jpg)](https://observer-l.github.io/vhs-studio/#A13+E02+C05?A13.tape=0.5&A13.track=0.25&E02.closer=0.03&E02.scale=1.5&E02.depth=1.3&C05.bloom=1&C05.radius=30&footage=wait) |
 | **A01** 带宽拖影 + **A02** 色度滞后 + **A13** VHS 录像带 + **C05** 高光辉光 | **A02** 色度滞后 + **A13** 重度磨损 VHS | **A13** VHS 录像带 + **E02** 特丽珑光栅管 + **C05** 高光辉光 |
-| [![琥珀单色监视器上的显像管半调网点](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-productions/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![深邃扫描线上的热成像火焰画面](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-productions/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![绿屏单色监视器上即将相触的双手](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-productions/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
+| [![琥珀单色监视器上的显像管半调网点](docs/images/look-amber-halftone.jpg)](https://observer-l.github.io/vhs-studio/#B07+E05+C05?B07.cell=6&B07.gain=1.5&E05.colour=amber&E05.closer=0&E05.scale=1.5&C05.radius=30&footage=chin) | [![深邃扫描线上的热成像火焰画面](docs/images/look-thermal.jpg)](https://observer-l.github.io/vhs-studio/#B09+E04+C05?B09.gain=0.9&E04.closer=0&E04.scale=1.5&E04.depth=1.3&footage=burst) | [![绿屏单色监视器上即将相触的双手](docs/images/look-green-monitor.jpg)](https://observer-l.github.io/vhs-studio/#E05+C05?E05.closer=0&C05.bloom=1.2&C05.radius=36&footage=m-hands) |
 | **B07** 显像管网点 + **E05** 单色监视器 + **C05** 高光辉光 | **B09** 热成像相机 + **E04** 深邃扫描线 + **C05** 高光辉光 | **E05** 单色监视器 + **C05** 高光辉光 |
 
 ## 包含哪些滤镜
@@ -74,8 +74,8 @@
 需要 Node.js 22 或更高版本。
 
 ```bash
-git clone https://github.com/Observer-L/vhs-productions.git
-cd vhs-productions
+git clone https://github.com/Observer-L/vhs-studio.git
+cd vhs-studio
 npm install
 npm start
 ```
@@ -94,7 +94,7 @@ npm start
 #A13+E03+C08?A13.track=0.6             VHS 磁带 + 便携小电视 + 实拍胶片颗粒
 ```
 
-直接拼接到站点地址后打开即可：[observer-l.github.io/vhs-productions/#A13+E03+C08](https://observer-l.github.io/vhs-productions/#A13+E03+C08)。也可以在左侧 **预设** 面板中将常用组合保存为本地预设或导出 JSON 备份。滤镜栈语法与排序规则见 [docs/filters.md](docs/filters.md) 顶部。
+直接拼接到站点地址后打开即可：[observer-l.github.io/vhs-studio/#A13+E03+C08](https://observer-l.github.io/vhs-studio/#A13+E03+C08)。也可以在左侧 **预设** 面板中将常用组合保存为本地预设或导出 JSON 备份。滤镜栈语法与排序规则见 [docs/filters.md](docs/filters.md) 顶部。
 
 ## 配合 AI 编程助手使用
 
@@ -147,6 +147,6 @@ npm run check:engine   # 在无头 Chrome 中检查引擎 WebGL 调用
 
 ## 开源协议与致谢
 
-- 协议：[MIT](LICENSE)，© 2026 Dmitry Kurash。第三方资源及未包含内容说明见 [CREDITS.md](CREDITS.md)。
-- 感谢原作者 [@dmitrykurash](https://x.com/dmitrykurash) 开源 [vhs-productions](https://github.com/dmitrykurash/vhs-productions)。
-- 本分支由 **观测者（[@Observer-L](https://github.com/Observer-L)）** 维护与持续优化，欢迎访问个人主页 [observer-l.github.io](https://observer-l.github.io)。
+- 作者：**[@Observer-L](https://github.com/Observer-L)** · 个人主页：[observer-l.github.io](https://observer-l.github.io)。
+- 本项目基于 [@dmitrykurash](https://x.com/dmitrykurash) 的开源项目 [vhs-productions](https://github.com/dmitrykurash/vhs-productions) 改造优化，并借鉴了 [Iris](https://iris.crisalida.pictures/)（`https://iris.crisalida.pictures/`）的交互体验与胶片调色灵感。
+- 协议：[MIT](LICENSE)（原代码版权归 Dmitry Kurash © 2026，第三方资源与组件授权说明见 [CREDITS.md](CREDITS.md)）。

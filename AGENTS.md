@@ -1,13 +1,13 @@
 # Manual for agents
 
-This repository holds 69 analogue video filters and the editor that shows them (the site at vhs.productions). People will hand it to you and ask for one of three things: find or tune a look, put a filter on their own footage or motion design, or change or add a filter. This file tells you where things are and what you can rely on.
+This repository holds 73 analogue video & photo filters and the VHS Studio editor that shows them (live at https://observer-l.github.io/vhs-studio/). People will hand it to you and ask for one of three things: find or tune a look, put a filter on their own footage or motion design, or change or add a filter. This file tells you where things are and what you can rely on.
 
 ## Words used here
 
 | Word | Meaning |
 |---|---|
-| filter | One of the 69 entries, named by an id such as `A13`. The code also says "effect" and "entry": the same thing. |
-| shader filter | One of 49 that are settings of the WebGL 2 engine. The code calls this the **engine side**. |
+| filter | One of the 73 entries, named by an id such as `A13`. The code also says "effect" and "entry": the same thing. |
+| shader filter | One of 53 that are settings of the WebGL 2 engine. The code calls this the **engine side**. |
 | browser filter | One of 20 that are React components made of SVG and CSS filters. The code calls this the **reel side**. |
 | stack | Filters applied one after another to one picture. |
 | address | A stack and its settings written as one line: `#A13+E03?A13.track=0.6`. |
@@ -35,7 +35,7 @@ app/                        the editor
   src/types.ts                the contract between the interface and the two sides. Read it before app/src.
   src/stack.ts                rules of a stack, the address, quality and export sizes. Pure, runs in node.
   src/footage.ts              the sample footage
-  src/engine/effects.ts       the 49 shader filters: name, settings, and what each sets on the engine
+  src/engine/effects.ts       the 53 shader filters: name, settings, and what each sets on the engine
   src/engine/plan.ts          planAt(): frame number in, every uniform out. Pure, runs in node.
   src/engine/frame.ts         inputs(): adds the pictures to a plan; the result goes to engine.render()
   src/engine/offline.ts       the frames of a file, one by one
@@ -76,7 +76,7 @@ Describe a look to the user as an address, and give them a link they can open:
 ```
 #<id>+<id>+...?<id>.<key>=<value>&...&footage=<footage id>
 
-https://www.vhs.productions/#A13+E03?A13.track=0.6
+https://observer-l.github.io/vhs-studio/#A13+E03?A13.track=0.6
 http://127.0.0.1:5174/#A13+E03?A13.track=0.6          (their own copy, after npm start)
 ```
 
