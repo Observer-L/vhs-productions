@@ -172,6 +172,35 @@ export type UiStrings = {
   snapshotSavedHead: (name: string) => string;
   snapshotFailedHead: string;
 
+  // audio & tape ambience
+  audioMuteAria: string;
+  audioUnmuteAria: string;
+  audioMuteTitle: string;
+  audioUnmuteTitle: string;
+  audioPanelButton: string;
+  audioPanelTitle: string;
+  audioPanelCloseAria: string;
+  audioSourceSection: string;
+  audioSourceVolumeLabel: string;
+  audioNoSourceNote: string;
+  audioAmbienceSection: string;
+  audioAmbienceVolumeLabel: string;
+  audioAmbienceNames: Record<"off" | "vhs-hiss" | "crt-hum" | "projector" | "vinyl-rain" | "camcorder", string>;
+  audioAmbienceDescs: Record<"off" | "vhs-hiss" | "crt-hum" | "projector" | "vinyl-rain" | "camcorder", string>;
+  audioMusicSection: string;
+  audioMusicLoadButton: string;
+  audioMusicLoading: string;
+  audioMusicRemove: string;
+  audioMusicVolumeLabel: string;
+  audioMusicPrivacy: string;
+  audioMusicLoadedHead: (name: string, duration: string) => string;
+  audioMusicRemovedHead: string;
+  audioMusicFailedHead: string;
+  audioMusicNotAudioText: string;
+  audioExportAutoNote: string;
+  audioExportMixSummary: (parts: string[]) => string;
+  audioExportSourceTag: string;
+
   // upload & drop overlay
   notKeptHead: string;
   notKeptText: string;

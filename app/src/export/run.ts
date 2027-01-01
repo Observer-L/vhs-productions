@@ -1,5 +1,5 @@
 import { FPS_OUT } from "../types";
-import type { ExportJob, ExportProgress, ExportResult, FootageDef, Layer, Offline, OfflineArgs, Side, Still } from "../types";
+import type { ExportAudioMix, ExportJob, ExportProgress, ExportResult, FootageDef, Layer, Offline, OfflineArgs, Side, Still } from "../types";
 import { abortError, ExportError, isAbortError, withDetail } from "./errors";
 import { fileName, planJob } from "./plan";
 import type { Plan } from "./plan";
@@ -50,7 +50,7 @@ export interface ExportIO<A = unknown> {
   /** Open the footage. `audio`: its sound, if it has any (only an upload can). */
   openFootage(footage: FootageDef, plan: Plan, signal: AbortSignal): Promise<{ reader: FootageReader; audio: A | null }>;
   /** Ask the browser what it can encode, then start the file (and write its sound, if given). */
-  openWriter(plan: Plan, audio: A | null, signal: AbortSignal): Promise<FileWriter>;
+  openWriter(plan: Plan, audio: A | null, signal: AbortSignal, audioMix?: ExportAudioMix): Promise<FileWriter>;
   board(width: number, height: number): Board;
 }
 
@@ -143,7 +143,9 @@ export const runExport = async <A>(job: ExportJob, sides: Record<SideName, Side>
     opening = io.openFootage(job.footage, plan, signal);
     opened = await until(opening);
     const { reader } = opened;
-    starting = io.openWriter(plan, job.sound ? opened.audio : null, signal);
+    const mix = job.sound ? job.audioMix : undefined;
+    const sourceAudio = job.sound && (!mix || mix.includeSource) ? opened.audio : null;
+    starting = io.openWriter(plan, sourceAudio, signal, mix);
     writer = await until(starting);
 
     const one = queue();

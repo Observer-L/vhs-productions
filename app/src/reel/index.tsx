@@ -70,15 +70,18 @@ const shown = new WeakSet<HTMLVideoElement>();
 
 const aspectOfCanvas = (c: HTMLCanvasElement | undefined) => (c && c.width > 0 && c.height > 0 ? c.width / c.height : FILM_ASPECT);
 
-export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onStatus, onFrameInfo, controllerRef }) => {
+export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, audioMuted = true, sourceVolume = 1, onStatus, onFrameInfo, controllerRef }) => {
   const player = useRef<PlayerRef>(null);
   const box = useRef<HTMLDivElement>(null);
+  const audioElRef = useRef<HTMLVideoElement | null>(null);
   const report = useRef(onStatus);
   report.current = onStatus;
   const reportFrame = useRef(onFrameInfo);
   reportFrame.current = onFrameInfo;
   const playingNow = useRef(playing);
   playingNow.current = playing;
+  const audioNow = useRef({ muted: audioMuted, volume: sourceVolume });
+  audioNow.current = { muted: audioMuted, volume: sourceVolume };
   const live = under ?? null;
 
   const { ids, upload, shot, told } = plan(layers, footage, !!live);
@@ -106,17 +109,61 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
 
   const needsFeImageWatch = ids.some((id) => FE_IMAGE_EFFECTS.has(id));
 
+  // Dedicated synced audio follower when ReelView plays an uploaded video directly (no EngineView underneath).
+  // Keeps Remotion's internal <OffthreadVideo> muted to avoid RGB-split/echo multi-playback and seek stutter.
+  const directUploadAudio = !live && upload && upload.media !== "image" && upload.audio ? upload : null;
+  useEffect(() => {
+    if (!directUploadAudio) {
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+        audioElRef.current.removeAttribute("src");
+        audioElRef.current.load();
+        audioElRef.current = null;
+      }
+      return;
+    }
+    const v = document.createElement("video");
+    v.playsInline = true;
+    v.loop = true;
+    v.preload = "auto";
+    v.muted = audioNow.current.muted || audioNow.current.volume <= 0.001;
+    v.volume = Math.max(0, Math.min(1, audioNow.current.volume));
+    v.src = directUploadAudio.url;
+    audioElRef.current = v;
+    return () => {
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+      if (audioElRef.current === v) audioElRef.current = null;
+    };
+  }, [directUploadAudio?.url]);
+
   useEffect(() => {
     const syncPlay = () => {
       const pl = player.current;
-      if (!pl) return;
-      if (playing && !document.hidden) pl.play();
-      else pl.pause();
+      if (pl) {
+        if (playing && !document.hidden) pl.play();
+        else pl.pause();
+      }
+      const av = audioElRef.current;
+      if (av && directUploadAudio) {
+        const vol = Math.max(0, Math.min(1, sourceVolume));
+        const shouldSound = playing && !document.hidden && !audioMuted && vol > 0.001;
+        av.volume = vol;
+        av.muted = !shouldSound;
+        if (shouldSound) {
+          const target = (clock.current.frame / FPS) % Math.max(0.1, directUploadAudio.duration);
+          if (av.readyState >= 1 && Math.abs(av.currentTime - target) > 0.25) av.currentTime = target;
+          if (av.paused) av.play().catch(() => undefined);
+        } else if (!av.paused) {
+          av.pause();
+        }
+      }
     };
     syncPlay();
     document.addEventListener("visibilitychange", syncPlay);
     return () => document.removeEventListener("visibilitychange", syncPlay);
-  }, [playing, key]);
+  }, [playing, key, audioMuted, sourceVolume, directUploadAudio?.url, directUploadAudio?.duration]);
 
   // xlink:href beside href on every feImage of every layer (see linkImage); only attach MutationObserver
   // when an active effect actually uses <feImage>, avoiding 15-30Hz observer storms on C08's 310+ dust SVG nodes.
@@ -158,6 +205,11 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, onS
       frames++;
       clock.current.frame = e.detail.frame;
       emitFrame(e.detail.frame);
+      const av = audioElRef.current;
+      if (av && directUploadAudio && av.readyState >= 1 && !av.muted && !av.paused) {
+        const target = (e.detail.frame / FPS) % Math.max(0.1, directUploadAudio.duration);
+        if (Math.abs(av.currentTime - target) > 0.35) av.currentTime = target;
+      }
     };
     const onError = (e: { detail: { error: Error } }) => {
       playerError = `${ids.join(" + ")}: ${e.detail.error?.message ?? String(e.detail.error)}`;

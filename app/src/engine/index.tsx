@@ -140,12 +140,14 @@ export const View: React.FC<ViewProps> = (props) => {
     if (failed) latest.current.onStatus?.({ error: failed });
   }, [ids, props.footage.id]);
 
-  // Wake the render loop whenever layers, parameters, footage, play state, compare state, or quality query changes.
+  // Wake the render loop whenever layers, parameters, footage, play state, audio state, compare state, or quality query changes.
   const compareMode = props.compare?.mode ?? "off";
   const compareSplit = props.compare?.split ?? 0.5;
+  const audioMuted = props.audioMuted ?? true;
+  const sourceVolume = props.sourceVolume ?? 1;
   useEffect(() => {
     wakeRef.current?.();
-  }, [propKey, props.playing, searchNow, compareMode, compareSplit, props.hidden]);
+  }, [propKey, props.playing, audioMuted, sourceVolume, searchNow, compareMode, compareSplit, props.hidden]);
 
   // hidden: the canvas stays in the document and goes on drawing (the reel side draws from it),
   // only out of sight; the host is hidden, not the canvas, whose own visibility waits for a frame
@@ -358,7 +360,12 @@ export const View: React.FC<ViewProps> = (props) => {
         return;
       }
       const running = playing && !document.hidden;
-      keepSources(wanted, running);
+      const primaryAudio = {
+        key: footageKey(footage),
+        muted: latest.current.audioMuted ?? true,
+        volume: latest.current.sourceVolume ?? 1,
+      };
+      keepSources(wanted, running, primaryAudio);
       // the clock runs at thirty frames a second (a step of two seconds at most, after a pause), but never
       // further ahead than most of a frame past the next one to draw: a machine that cannot keep up draws
       // every frame all the same, later

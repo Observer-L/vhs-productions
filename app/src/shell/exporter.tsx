@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n, type UiStrings } from "../i18n";
 import { bytesWords, clock, exportSize, timeLeft } from "../stack";
-import { EXPORT_MAX_SECONDS, EXPORT_SIZES, FPS_OUT, type EffectMeta, type ExportProgress, type ExportResult, type FootageDef, type Layer, type Side } from "../types";
+import { EXPORT_MAX_SECONDS, EXPORT_SIZES, FPS_OUT, type EffectMeta, type ExportAudioMix, type ExportProgress, type ExportResult, type FootageDef, type Layer, type Side } from "../types";
 import { BarButton, Dropdown, Progress, Stretch, Switch } from "./controls";
 import { loadExport } from "./media";
 import { messageOf, type Said } from "./upload";
@@ -16,7 +16,7 @@ import { messageOf, type Said } from "./upload";
 
 export type Ability = { ok: true } | { ok: false; why: string } | null;
 
-type Job = { footage: FootageDef; engine: Layer[]; reel: Layer[]; width: number; height: number; from: number; to: number; sound: boolean };
+type Job = { footage: FootageDef; engine: Layer[]; reel: Layer[]; width: number; height: number; from: number; to: number; sound: boolean; audioMix?: ExportAudioMix };
 
 export type ExportState =
   | { phase: "setup" }
@@ -186,13 +186,15 @@ export const ExportPanel: React.FC<{
   aspect: number;
   /** The picture is cut by the centre now (fill): the panel says the file holds it whole. */
   cropped?: boolean;
+  /** Active studio audio mix (original volume + tape ambience + local music). */
+  audioMix?: ExportAudioMix;
   onStart: (j: Job) => void;
   onExportStill?: (format: "png" | "jpeg") => void;
   capturingStill?: boolean;
   onBack: () => void;
   onRetry: () => void;
   onClose: () => void;
-}> = ({ state, ability, footage, engine, reel, long: firstLong, aspect, cropped, onStart, onExportStill, capturingStill = false, onBack, onRetry, onClose }) => {
+}> = ({ state, ability, footage, engine, reel, long: firstLong, aspect, cropped, audioMix, onStart, onExportStill, capturingStill = false, onBack, onRetry, onClose }) => {
   const { ui, filterName, lengthWords, translateRuntime } = useI18n();
   const isPhoto = footage.kind === "upload" && footage.upload?.media === "image";
   const length = lengthOf(footage);
@@ -211,7 +213,20 @@ export const ExportPanel: React.FC<{
   }
   const size = exportSize(long, aspect);
   const frames = Math.max(1, Math.round((to - from) * FPS_OUT));
-  const hasSound = Boolean(footage.upload?.audio);
+  const hasSourceSound = Boolean(footage.upload?.audio);
+  const hasAmbience = Boolean(audioMix && audioMix.ambience !== "off" && audioMix.ambienceVolume > 0.001);
+  const hasMusic = Boolean(audioMix && audioMix.musicFile && audioMix.musicVolume > 0.001);
+  const hasSound = hasSourceSound || hasAmbience || hasMusic;
+  const mixParts: string[] = [];
+  if (hasSourceSound && (!audioMix || (audioMix.includeSource && audioMix.sourceVolume > 0.001))) {
+    mixParts.push(`${ui.audioExportSourceTag} ${Math.round((audioMix?.sourceVolume ?? 1) * 100)}%`);
+  }
+  if (hasAmbience && audioMix) {
+    mixParts.push(`${ui.audioAmbienceNames[audioMix.ambience]} ${Math.round(audioMix.ambienceVolume * 100)}%`);
+  }
+  if (hasMusic && audioMix?.musicFile) {
+    mixParts.push(`${audioMix.musicFile.name} ${Math.round(audioMix.musicVolume * 100)}%`);
+  }
   const layers = [...engine, ...reel];
   const usable = ability?.ok === true;
   const closeButton = (
@@ -277,6 +292,11 @@ export const ExportPanel: React.FC<{
             </p>
           ) : null}
           {hasSound ? <Switch label={ui.soundLabel} on={sound} onChange={setSound} data={{ "data-export-sound": sound ? "on" : "off" }} /> : null}
+          {hasSound && sound && (hasAmbience || hasMusic) && mixParts.length ? (
+            <p className="export-text export-audio-mix" data-export-audio-mix="">
+              {ui.audioExportMixSummary(mixParts)}
+            </p>
+          ) : null}
           <div className="export-layers" data-export-layers="">
             <span className="export-layers-label">{ui.exportLayersLabel}</span>
             <span className="export-layers-list">
@@ -287,7 +307,14 @@ export const ExportPanel: React.FC<{
           <BarButton
             primary={!isPhoto}
             disabled={!usable}
-            onClick={() => onStart({ footage, engine, reel, width: size.width, height: size.height, from, to, sound: hasSound && sound })}
+            onClick={() => {
+              const wantSound = hasSound && sound;
+              const resolvedMix: ExportAudioMix | undefined =
+                wantSound && audioMix && (hasAmbience || hasMusic || (hasSourceSound && audioMix.sourceVolume < 0.995))
+                  ? { ...audioMix, includeSource: hasSourceSound }
+                  : undefined;
+              onStart({ footage, engine, reel, width: size.width, height: size.height, from, to, sound: wantSound, audioMix: resolvedMix });
+            }}
             data={{ "data-export-start": "" }}
           >
             {ui.render}

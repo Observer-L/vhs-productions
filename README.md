@@ -6,6 +6,9 @@
 
 **在线体验：[observer-l.github.io/vhs-studio](https://observer-l.github.io/vhs-studio/)**。支持上传本地视频与静态照片（JPG/PNG/WebP）、原片/效果实时分屏对比、10 套内置精选预设与自定义预设管理、一键保存高清静帧 PNG/JPG 以及本地 MP4 导出。全流程纯本地浏览器渲染，素材不会上传到任何服务器。
 
+- **作者**：[@Observer-L](https://github.com/Observer-L)
+- **项目来源与灵感致谢**：本项目基于 [@dmitrykurash](https://x.com/dmitrykurash) 的开源项目 [vhs-productions](https://github.com/dmitrykurash/vhs-productions) 进行深度改造与优化，并借鉴了 [Iris (iris.crisalida.pictures)](https://iris.crisalida.pictures/) 的交互工作流与胶片调色灵感。
+
 ![编辑器界面：左侧为已应用的滤镜图层栈、精选与自定义预设面板与全部 73 款滤镜库，中间为实时预览画面，右侧为示例素材与当前滤镜参数控制](docs/images/editor.jpg)
 
 ## 本分支新增与优化
@@ -22,11 +25,19 @@
   - **非破坏式工作流（单层眼睛隐藏 + 撤销/重做 + 单参数重置）**：图层列表支持单层临时隐藏/显示（保留参数与顺序）；顶栏及 `⌘Z / Ctrl+Z`、`⌘⇧Z / Ctrl+Y` 支持 50 步撤销/重做（滑块拖动自动合并）；已修改参数显示圆点与一键重置按钮。
   - **照片上传 + 一键高清静帧截图**：支持上传/拖放 `JPG / PNG / WebP` 照片作为静态素材实时加滤镜（亦可导出 5 秒动态 VHS MP4），画面右上角与导出面板均支持一键保存高清无水印 PNG / JPG 静帧。
   - **极简进度条与逐帧微调**：底部悬浮极细进度条支持点击/拖拽定位，支持 `‹ / ›` 按钮与 `[ / ]` 快捷键逐帧步进抓拍完美单帧。
+- **预览声音开关、5 种复古磁带环境音与本地配乐混流**：
+  - **一键静音 / 开启预览原声（`M` 键）**：默认静音防止浏览器拦截自动播放，点击喇叭按钮或按 `M` 即可同步听取上传视频原声（支持独立音量调节，覆盖 WebGL / Remotion / 原片三种模式）。
+  - **5 种纯前端 Web Audio 合成复古环境音**：内置 **📼 VHS 磁带底噪**、**📺 CRT 显像管嗡鸣**、**🎞️ Super 8 放映机**、**🌧️ 黑胶 · 深夜雨**、**📹 DV 便携机** 五种无缝循环立体声环境音，零外部音频资源加载。
+  - **本地配乐导入与离线多轨混流导出**：支持导入本地 `MP3 / WAV / M4A / OGG / FLAC` 配乐同步预览；导出视频时通过 `OfflineAudioContext` + 软限幅器将原声、磁带环境音与本地配乐多轨混音自动封装进 MP4/WebM。
 - **10 套内置精选预设 + 自定义预设管理**：
   - 预设面板提供 **「精选（10 套）」** 与 **「我的」** 双栏切换，一键套用 *1994 家用 VHS*、*柯达 2383 黑柔红晕*、*赛博霓虹 CRT*、*王家卫港风霓虹*、*岩井俊二逆光柔雾*、*千禧 DV 纪实手持* 等 10 套电影胶片/VHS 配方。
   - 自定义预设支持本地 `localStorage` 持久化（含图层隐藏状态）、原地覆盖、两步内联防误删及 **JSON 导入导出**。
 - **多语言完整支持（中 / 英 / 日 / 韩）**：
   - 顶栏支持 **简体中文、English、日本語、한국어** 实时切换，完整覆盖全部 73 款滤镜、精选预设、参数与界面文案，支持多语言关键词搜索。
+- **GitHub Pages 自动化部署与静态托管兼容优化**：
+  - 新增 GitHub Actions 工作流（[`.github/workflows/pages.yml`](.github/workflows/pages.yml)），推送至 `main` 自动执行 `npm run typecheck`、构建并发布至 GitHub Pages，并通过缓存 `app/.media` 显著加速二次构建。
+  - 将构建产物中的图标与静态资源改为相对路径并支持 `SITE_URL` 环境变量，原生适配项目子路径（`/vhs-studio/`）部署，不覆盖同账号其他 Pages 站点。
+  - 优化 `app/media.mjs`，确保胶片颗粒贴图（`grain-1~4.png`）输出真实 PNG 编码，避免严格按扩展名返回 MIME 类型的静态托管出现解码问题，并自动生成 `.nojekyll`。
 - **长时运行性能与显存深度优化**：
   - **WebGL 惰性显存与纹理复用**：按需延迟编译/分配 `pickup`、`focus`、`warp`、`room`、`bloom` 等重型 HDR 浮点缓冲；静态空白矢量层跳过重复上传，同尺寸视频/图片帧改用 `texSubImage2D` 复用且跳过重复帧；无景深/转场时跳过全尺寸浮点 Mipmap，辉光为 0 时跳过 13 级 Bloom 通道，并修复显存对象追踪表清理。
   - **主线程零空转与资源自动回收**：暂停播放或切换后台标签页时彻底停掉 `requestAnimationFrame` 与 Remotion `<Player>`；以单次 RAF 检查替代 2ms `setTimeout` Fence 轮询；收紧闲置素材缓存并增加 30 秒自动回收，卸载 Remotion 叠层即刻释放离屏 2D Canvas。
@@ -142,5 +153,4 @@ npm run check:engine   # 在无头 Chrome 中检查引擎 WebGL 调用
 
 - 作者：**[@Observer-L](https://github.com/Observer-L)** · 个人主页：[observer-l.github.io](https://observer-l.github.io)。
 - 本项目基于 [@dmitrykurash](https://x.com/dmitrykurash) 的开源项目 [vhs-productions](https://github.com/dmitrykurash/vhs-productions) 改造优化，并借鉴了 [Iris](https://iris.crisalida.pictures/)（`https://iris.crisalida.pictures/`）的交互体验与胶片调色灵感。
-- 协议：[MIT](LICENSE)
-- 第三方资源与组件授权说明：[CREDITS.md](CREDITS.md)
+- 协议：[MIT](LICENSE)（原代码版权归 Dmitry Kurash © 2026，第三方资源与组件授权说明见 [CREDITS.md](CREDITS.md)）。

@@ -25,6 +25,10 @@ Built on top of all 69 upstream filters and the WebGL 2 / Remotion engine, this 
   - **Layer Eye Bypass, Undo/Redo & Single-Param Reset**: Temporarily hide/show individual layers without losing settings; 50-step Undo/Redo (`⌘Z / Ctrl+Z`, `⌘⇧Z / Ctrl+Y`) with slider-drag coalescing; modified-parameter dot indicator and 1-click reset button.
   - **Photo Upload & One-Click HD Still Capture**: Upload or drop `JPG / PNG / WebP` photos (grade them as stills or export 5 s animated VHS MP4s), and save full-resolution PNG/JPG stills from the stage corner or Export panel.
   - **Minimal Scrubber & Frame-Stepping**: Ultra-thin bottom scrubber bar plus `‹ / ›` buttons and `[` / `]` shortcuts to step frame by frame.
+- **Preview Audio, 5 Vintage Tape Ambiences & Local Soundtrack Mixing**:
+  - **Live Sound Toggle (`M` shortcut)**: Muted by default for autoplay compatibility; toggle speaker or press `M` to hear uploaded video audio with independent level control across WebGL, Remotion, and bypass modes.
+  - **5 Synthesized Tape & Analogue Ambiences**: Seamlessly looping stereo Web Audio generators — **📼 VHS Tape Hiss**, **📺 CRT Tube Hum**, **🎞️ Super 8 Projector**, **🌧️ Vinyl & Rain**, and **📹 DV Camcorder** — with zero external audio downloads.
+  - **Local Music Import & Multi-Track Export Mixing**: Load local `MP3 / WAV / M4A / OGG / FLAC` soundtracks for synced preview; video export offline-mixes original sound, tape ambience, and music through a studio soft-limiter directly into the exported MP4/WebM.
 - **10 Curated Presets + Custom Presets Manager**:
   - Segmented **Curated (10)** and **Mine** tabs inside the Presets panel — one-click looks including *1994 Home VHS*, *Kodak 2383 Halation*, *Cyber Neon CRT*, *Hong Kong Neon 1995*, *Backlit Dream Mist*, *Y2K Camcorder DV*, and more.
   - Save custom filter stacks (including layer mute state) to `localStorage`, overwrite in place, delete safely inline, and back up or share via **JSON import/export**.

@@ -93,8 +93,12 @@ export class ReelSource {
     this.cur = this.prev = null;
   }
   /** Keep it inside its stretch: called on every tick of the page. */
-  keep(playing: boolean) {
+  keep(playing: boolean, muted = true, volume = 1) {
     const v = this.video;
+    const wantMuted = muted || volume <= 0.001;
+    const vol = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+    if (v.muted !== wantMuted) v.muted = wantMuted;
+    if (Math.abs(v.volume - vol) > 0.005) v.volume = vol;
     if (v.readyState >= 1 && (v.ended || v.currentTime >= this.end || v.currentTime < this.start - 0.2)) v.currentTime = this.start;
     if (playing && v.paused && !this.asking && !this.blocked) this.ask();
     if (!playing && !v.paused) v.pause();
@@ -454,15 +458,23 @@ export const retryPlay = (wanted: Set<string>) =>
     if (wanted.has(id) && s.blocked) s.retry();
   });
 
-/** Keep active videos inside their loop and prune unused caches when `wanted` changes or periodically. */
-export const keepSources = (wanted: Set<string>, playing: boolean) => {
+/** Keep active videos inside their loop, sync audio mute/volume on the primary video, and prune unused caches. */
+export const keepSources = (wanted: Set<string>, playing: boolean, audio?: { key: string; muted: boolean; volume: number }) => {
   const now = performance.now();
   let sig = "";
   for (const id of wanted) {
     lastWanted.set(id, now);
     sig += `${id}|`;
   }
-  reels.forEach((s, id) => s.keep(playing && wanted.has(id)));
+  reels.forEach((s, id) => {
+    const active = playing && wanted.has(id);
+    if (s instanceof ReelSource) {
+      const ownAudio = active && Boolean(audio) && !audio!.muted && id === audio!.key;
+      s.keep(active, !ownAudio, audio?.volume ?? 1);
+    } else {
+      s.keep(active);
+    }
+  });
   if (sig !== lastWantedSig || now - lastPruneAt >= 2000) {
     lastWantedSig = sig;
     lastPruneAt = now;

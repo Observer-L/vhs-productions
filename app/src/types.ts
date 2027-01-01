@@ -170,11 +170,42 @@ export type LivePicture = {
  */
 export type ViewStatus = { fps?: number; ms?: number; error?: string; loading?: boolean; progress?: number };
 
+/** Procedurally synthesized vintage tape / analogue ambience modes. */
+export type AmbienceId = "off" | "vhs-hiss" | "crt-hum" | "projector" | "vinyl-rain" | "camcorder";
+
+/** A visitor's local audio soundtrack held in memory as an object URL. */
+export type MusicTrack = {
+  file: File;
+  url: string;
+  name: string;
+  duration: number;
+};
+
+/** Audio mix configuration passed into offline video export. */
+export type ExportAudioMix = {
+  /** Include the uploaded footage's original sound when present. */
+  includeSource: boolean;
+  /** Original footage sound level (0..1). */
+  sourceVolume: number;
+  /** Selected synthesized tape/analogue ambience. */
+  ambience: AmbienceId;
+  /** Ambience level (0..1). */
+  ambienceVolume: number;
+  /** Optional local music file looped across the exported clip. */
+  musicFile?: File | null;
+  /** Music level (0..1). */
+  musicVolume: number;
+};
+
 export type ViewProps = {
   /** This side's effects of the stack, in the order they are applied. Never empty; all of this side's renderer. */
   layers: Layer[];
   footage: FootageDef;
   playing: boolean;
+  /** Preview audio mute state for the footage's own audio track (default muted for autoplay safety). */
+  audioMuted?: boolean;
+  /** Preview volume (0..1) for the footage's own audio track. */
+  sourceVolume?: number;
   /** Reel side: the picture to treat in place of the footage (given when engine effects come first in the stack). */
   under?: LivePicture | null;
   /** Engine side: draw as usual, but show nothing: the reel side shows the picture (it has been given `under`). */
@@ -280,6 +311,8 @@ export type ExportJob = {
   to: number;
   /** Keep the footage's sound where it has one and the browser can write it. */
   sound: boolean;
+  /** Optional multi-track audio mix (original audio + tape ambience + local music). */
+  audioMix?: ExportAudioMix;
   onProgress: (p: ExportProgress) => void;
   /** Aborting it stops the export; `exportVideo` then rejects with an AbortError. */
   signal: AbortSignal;

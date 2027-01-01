@@ -1,4 +1,5 @@
 import {
+  AudioSample,
   AudioSampleSink,
   AudioSampleSource,
   BlobSource,
@@ -23,9 +24,10 @@ import {
   WebMOutputFormat,
 } from "mediabunny";
 import type { AudioCodec, InputAudioTrack, InputVideoTrack, Source } from "mediabunny";
+import { renderAmbienceBuffer } from "../audio";
 import { footageUrl } from "../footage";
 import { FPS_OUT } from "../types";
-import type { FootageDef, Probe, Still } from "../types";
+import type { ExportAudioMix, FootageDef, Probe, Still } from "../types";
 import { BlobFile } from "./blobfile";
 import { abortError, ExportError, withDetail } from "./errors";
 import { AUDIO_BITRATE, chooseAudio, clipFrameAt, clipFrames, clockOf, codecName, coverRect, EPS, MIME, pictureSize, ROUTES, routeNote, secondsOf, SHOT_TOLERANCE, videoBitrate } from "./plan";
@@ -397,7 +399,158 @@ const encodeAudio = async (a: AudioIn, source: AudioSampleSource, signal: AbortS
   source.close();
 };
 
-const openWriter = async (plan: Plan, audio: AudioIn | null, signal: AbortSignal, o: Required<MediaOptions>): Promise<FileWriter> => {
+/** Decode original footage audio slice `[from, to]` into a single AudioBuffer at its native rate. */
+const decodeSourceSlice = async (ctx: BaseAudioContext, a: AudioIn, seconds: number, signal: AbortSignal): Promise<AudioBuffer | null> => {
+  const { track, from, to } = a;
+  const codec = await track.getCodec().catch(() => null);
+  if (!codec || !(await track.canDecode().catch(() => false))) return null;
+  const [rawChannels, rawRate] = await Promise.all([track.getNumberOfChannels(), track.getSampleRate()]);
+  const channels = Math.max(1, Math.min(2, rawChannels || 2));
+  const rate = Math.max(8000, rawRate || 48000);
+  const totalFrames = Math.max(1, Math.ceil(seconds * rate));
+  const planes = Array.from({ length: channels }, () => new Float32Array(totalFrames));
+  let wrote = false;
+  const sink = new AudioSampleSink(track);
+  for await (const s of sink.samples(from, to)) {
+    try {
+      if (signal.aborted) break;
+      const end = s.timestamp + s.duration;
+      if (end <= from + EPS || s.timestamp >= to - EPS) continue;
+      const a0 = Math.max(0, Math.round((from - s.timestamp) * s.sampleRate));
+      const a1 = Math.min(s.numberOfFrames, Math.round((to - s.timestamp) * s.sampleRate));
+      const count = a1 - a0;
+      if (count <= 0) continue;
+      const dstOffset = Math.max(0, Math.round((s.timestamp + a0 / s.sampleRate - from) * rate));
+      const fit = Math.min(count, totalFrames - dstOffset);
+      if (fit <= 0) continue;
+      const srcChannels = Math.max(1, s.numberOfChannels);
+      const tmp = new Float32Array(fit);
+      for (let ch = 0; ch < channels; ch++) {
+        const srcPlane = Math.min(ch, srcChannels - 1);
+        s.copyTo(tmp, { planeIndex: srcPlane, format: "f32-planar", frameOffset: a0, frameCount: fit });
+        planes[ch].set(tmp, dstOffset);
+      }
+      wrote = true;
+    } finally {
+      s.close();
+    }
+  }
+  if (!wrote) return null;
+  const buf = ctx.createBuffer(channels, totalFrames, rate);
+  for (let ch = 0; ch < channels; ch++) buf.copyToChannel(planes[ch], ch);
+  return buf;
+};
+
+/** Offline-mix original audio, tape ambience, and local music into a stereo 48 kHz AudioBuffer. */
+const renderMixedAudio = async (
+  seconds: number,
+  sourceAudio: AudioIn | null,
+  mix: ExportAudioMix,
+  signal: AbortSignal,
+  notes: (string | undefined)[],
+): Promise<AudioBuffer | null> => {
+  const g = globalThis as unknown as { OfflineAudioContext?: typeof OfflineAudioContext; webkitOfflineAudioContext?: typeof OfflineAudioContext };
+  const OfflineCtx = g.OfflineAudioContext ?? g.webkitOfflineAudioContext;
+  if (!OfflineCtx) {
+    notes.push("This browser does not support OfflineAudioContext, so custom ambience/music could not be mixed.");
+    return null;
+  }
+  const sampleRate = 48000;
+  const length = Math.max(1, Math.ceil(Math.max(0.05, seconds) * sampleRate));
+  const offline = new OfflineCtx(2, length, sampleRate);
+  const comp = offline.createDynamicsCompressor();
+  comp.threshold.value = -4;
+  comp.knee.value = 8;
+  comp.ratio.value = 6;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.12;
+  comp.connect(offline.destination);
+
+  let anyTrack = false;
+
+  if (sourceAudio && mix.includeSource && mix.sourceVolume > 0.001) {
+    try {
+      const srcBuf = await decodeSourceSlice(offline, sourceAudio, seconds, signal);
+      if (srcBuf) {
+        const node = offline.createBufferSource();
+        node.buffer = srcBuf;
+        const gain = offline.createGain();
+        gain.gain.value = Math.max(0, Math.min(1, mix.sourceVolume));
+        node.connect(gain);
+        gain.connect(comp);
+        node.start(0);
+        anyTrack = true;
+      }
+    } catch (e) {
+      notes.push("The original video sound could not be decoded for mixing.");
+      console.error(e);
+    }
+  }
+  if (signal.aborted) throw abortError(signal);
+
+  if (mix.musicFile && mix.musicVolume > 0.001) {
+    try {
+      const raw = await mix.musicFile.arrayBuffer();
+      if (signal.aborted) throw abortError(signal);
+      const musicBuf = await offline.decodeAudioData(raw.slice(0));
+      const node = offline.createBufferSource();
+      node.buffer = musicBuf;
+      node.loop = true;
+      const gain = offline.createGain();
+      gain.gain.value = Math.max(0, Math.min(1, mix.musicVolume));
+      node.connect(gain);
+      gain.connect(comp);
+      node.start(0);
+      anyTrack = true;
+    } catch (e) {
+      if (signal.aborted) throw abortError(signal);
+      notes.push("The imported music file could not be decoded for export.");
+      console.error(e);
+    }
+  }
+  if (signal.aborted) throw abortError(signal);
+
+  if (mix.ambience !== "off" && mix.ambienceVolume > 0.001) {
+    const ambBuf = renderAmbienceBuffer(offline, mix.ambience, Math.min(10, Math.max(2, seconds)));
+    const node = offline.createBufferSource();
+    node.buffer = ambBuf;
+    node.loop = true;
+    const gain = offline.createGain();
+    gain.gain.value = Math.max(0, Math.min(1, mix.ambienceVolume));
+    node.connect(gain);
+    gain.connect(comp);
+    node.start(0);
+    anyTrack = true;
+  }
+
+  if (!anyTrack) return null;
+  if (signal.aborted) throw abortError(signal);
+  return await offline.startRendering();
+};
+
+const encodeAudioBuffer = async (buf: AudioBuffer, source: AudioSampleSource, signal: AbortSignal) => {
+  for (const sample of AudioSample.fromAudioBuffer(buf, 0)) {
+    try {
+      if (signal.aborted) break;
+      await source.add(sample);
+    } finally {
+      sample.close();
+    }
+  }
+  source.close();
+};
+
+const chooseMixedCodec = async (container: Container, takes: readonly string[]): Promise<"aac" | "opus" | null> => {
+  const candidates: ("aac" | "opus")[] = container === "mp4" ? ["aac", "opus"] : ["opus"];
+  for (const c of candidates) {
+    if (!takes.includes(c)) continue;
+    const ok = await canEncodeAudio(c, { numberOfChannels: 2, sampleRate: 48000, quality: new Quality({ bitrate: AUDIO_BITRATE[c] }) }).catch(() => false);
+    if (ok) return c;
+  }
+  return null;
+};
+
+const openWriter = async (plan: Plan, audio: AudioIn | null, signal: AbortSignal, o: Required<MediaOptions>, audioMix?: ExportAudioMix): Promise<FileWriter> => {
   const { width, height, frames } = plan;
   const bitrate = videoBitrate(width, height);
   const quality = new Quality({ bitrate, bitrateMode: "variable" });
@@ -421,8 +574,34 @@ const openWriter = async (plan: Plan, audio: AudioIn | null, signal: AbortSignal
   const format = container === "mp4" ? new Mp4OutputFormat({ fastStart: "reserve" }) : new WebMOutputFormat();
   const notes: (string | undefined)[] = [routeNote(route, width, height)];
 
+  const seconds = plan.to - plan.from;
+  const hasAmbience = Boolean(audioMix && audioMix.ambience !== "off" && audioMix.ambienceVolume > 0.001);
+  const hasMusic = Boolean(audioMix && audioMix.musicFile && audioMix.musicVolume > 0.001);
+  const hasSource = Boolean(audio && (!audioMix || (audioMix.includeSource && audioMix.sourceVolume > 0.001)));
+  const sourceScaled = Boolean(hasSource && audioMix && audioMix.sourceVolume < 0.995);
+  const needsMix = Boolean(audioMix && (hasAmbience || hasMusic || sourceScaled));
+
   let sound: Awaited<ReturnType<typeof planAudio>> | null = null;
-  if (audio) {
+  let mixedBuffer: AudioBuffer | null = null;
+  let mixedCodec: "aac" | "opus" | null = null;
+
+  if (needsMix && audioMix) {
+    mixedCodec = await chooseMixedCodec(container, format.getSupportedAudioCodecs());
+    if (signal.aborted) throw abortError(signal);
+    if (!mixedCodec) {
+      notes.push("This browser cannot encode mixed audio for this container, so the file has no sound.");
+    } else {
+      try {
+        mixedBuffer = await renderMixedAudio(seconds, hasSource ? audio : null, audioMix, signal, notes);
+      } catch (e) {
+        if (signal.aborted) throw abortError(signal);
+        mixedBuffer = null;
+        notes.push("The mixed audio could not be rendered, so the file has no sound.");
+        console.error(e);
+      }
+    }
+    if (signal.aborted) throw abortError(signal);
+  } else if (hasSource && audio) {
     try {
       sound = await planAudio(audio, container, format.getSupportedAudioCodecs());
     } catch (e) {
@@ -442,9 +621,13 @@ const openWriter = async (plan: Plan, audio: AudioIn | null, signal: AbortSignal
   try {
     output.addVideoTrack(video, { frameRate: FPS_OUT, maximumPacketCount: frames + 8 });
     const r = sound?.route;
-    const seconds = plan.to - plan.from;
     let pump: (() => Promise<void>) | null = null;
-    if (audio && sound && r && r.kind === "copy") {
+    if (mixedBuffer && mixedCodec) {
+      const buf = mixedBuffer;
+      const src = new AudioSampleSource({ codec: mixedCodec, quality: new Quality({ bitrate: AUDIO_BITRATE[mixedCodec] }) });
+      output.addAudioTrack(src, { maximumPacketCount: audioPacketsAtMost(seconds, buf.sampleRate) });
+      pump = () => encodeAudioBuffer(buf, src, signal);
+    } else if (audio && sound && r && r.kind === "copy") {
       const src = new EncodedAudioPacketSource(r.codec as AudioCodec);
       output.addAudioTrack(src, { maximumPacketCount: audioPacketsAtMost(seconds, sound.sampleRate) });
       pump = () => copyAudio(audio, src, container, signal);
@@ -513,7 +696,7 @@ export const mediaIO = (options: MediaOptions = {}): ExportIO<AudioIn> => {
   const o: Required<MediaOptions> = { ...defaults, clipFrame: clipLoader(), ...options };
   return {
     openFootage: (f, plan, signal) => openFootage(f, plan, signal, o),
-    openWriter: (plan, audio, signal) => openWriter(plan, audio, signal, o),
+    openWriter: (plan, audio, signal, audioMix) => openWriter(plan, audio, signal, o, audioMix),
     board: (width, height): Board => {
       const canvas = o.canvas(width, height);
       return { canvas, cover: (still) => o.drawCover(still, canvas) };

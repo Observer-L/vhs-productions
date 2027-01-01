@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AMBIENCE_ICONS, AMBIENCE_IDS } from "../audio";
 import { bufferedShare } from "../buffered";
 import { footageUrl } from "../footage";
 import { useI18n } from "../i18n";
-import type { CompareState, FootageDef, FrameInfo, Layer, LivePicture, Side, StageController, ViewStatus } from "../types";
-import { cls } from "./controls";
+import { clock } from "../stack";
+import type { AmbienceId, CompareState, FootageDef, FrameInfo, Layer, LivePicture, MusicTrack, Side, StageController, ViewStatus } from "../types";
+import { BarButton, cls } from "./controls";
 
 /**
  * The picture: the whole centre cell, from under the top bar to the foot of the page. In it a frame
@@ -153,18 +155,20 @@ const Loader: React.FC<{ active: boolean; share?: number; load: string }> = ({ a
 const Untreated: React.FC<{
   footage: FootageDef;
   playing: boolean;
+  audioMuted?: boolean;
+  sourceVolume?: number;
   onStatus: (s: ViewStatus) => void;
   onFrameInfo?: (info: FrameInfo) => void;
   controllerRef?: React.MutableRefObject<StageController | null>;
-}> = ({ footage, playing, onStatus, onFrameInfo, controllerRef }) => {
+}> = ({ footage, playing, audioMuted = true, sourceVolume = 1, onStatus, onFrameInfo, controllerRef }) => {
   const { ui } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const [frame, setFrame] = useState(0);
   const frameRef = useRef(frame);
   frameRef.current = frame;
-  const live = useRef({ playing, onStatus, onFrameInfo });
-  live.current = { playing, onStatus, onFrameInfo };
+  const live = useRef({ playing, audioMuted, sourceVolume, onStatus, onFrameInfo });
+  live.current = { playing, audioMuted, sourceVolume, onStatus, onFrameInfo };
   /** The last load or error the element heard, and for which address. */
   const heard = useRef<{ src: string | null; ok: boolean } | null>(null);
   const failure = footage.kind === "upload" ? ui.untreatedUploadError : ui.untreatedSampleError;
@@ -190,6 +194,10 @@ const Untreated: React.FC<{
     let lastInfoAt = 0;
     const keep = () => {
       raf = requestAnimationFrame(keep);
+      const vol = Math.max(0, Math.min(1, live.current.sourceVolume));
+      const wantMuted = live.current.audioMuted || vol <= 0.001;
+      if (v.muted !== wantMuted) v.muted = wantMuted;
+      if (Math.abs(v.volume - vol) > 0.005) v.volume = vol;
       if (v.readyState >= 1 && (v.ended || v.currentTime >= t1 || v.currentTime < t0 - 0.2)) v.currentTime = t0;
       const now = performance.now();
       if (live.current.onFrameInfo && v.readyState >= 1 && now - lastInfoAt >= 90) {
@@ -400,6 +408,38 @@ const CameraIcon: React.FC = () => (
   </svg>
 );
 
+const SpeakerIcon: React.FC<{ muted: boolean }> = ({ muted }) => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+    <path d="M2.2 5.3h2.1l3-2.5v8.4l-3-2.5H2.2a.7.7 0 0 1-.7-.7V6a.7.7 0 0 1 .7-.7z" fill="currentColor" />
+    {muted ? (
+      <path d="M9.4 5.1l3 3.8M12.4 5.1l-3 3.8" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+    ) : (
+      <>
+        <path d="M9.3 5.1a2.7 2.7 0 0 1 0 3.8" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+        <path d="M11 3.5a4.9 4.9 0 0 1 0 7" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </>
+    )}
+  </svg>
+);
+
+export type StageAudioProps = {
+  muted: boolean;
+  onToggleMute: () => void;
+  sourceVolume: number;
+  onSourceVolume: (v: number) => void;
+  hasSourceAudio: boolean;
+  ambience: AmbienceId;
+  onAmbience: (id: AmbienceId) => void;
+  ambienceVolume: number;
+  onAmbienceVolume: (v: number) => void;
+  music: MusicTrack | null;
+  onPickMusic: (file: File) => void;
+  onRemoveMusic: () => void;
+  musicVolume: number;
+  onMusicVolume: (v: number) => void;
+  loadingMusic?: boolean;
+};
+
 /** Whether a picture of this shape, filling a cell of that size, is cut (by more than a hair). */
 export const cropped = (aspect: number, width: number, height: number) => width > 0 && height > 0 && Math.abs(Math.log(width / height / aspect)) > 0.01;
 
@@ -441,6 +481,8 @@ export const Stage: React.FC<{
   /** Capture a clean full-res PNG still of the current frame. */
   onSnapshot: () => void;
   capturing?: boolean;
+  /** Preview audio, tape ambience, and local soundtrack controls. */
+  audio: StageAudioProps;
   engineCtlRef: React.MutableRefObject<StageController | null>;
   reelCtlRef: React.MutableRefObject<StageController | null>;
   untreatedCtlRef: React.MutableRefObject<StageController | null>;
@@ -470,6 +512,7 @@ export const Stage: React.FC<{
   onSeek,
   onSnapshot,
   capturing = false,
+  audio,
   engineCtlRef,
   reelCtlRef,
   untreatedCtlRef,
@@ -485,9 +528,36 @@ export const Stage: React.FC<{
   const [frameInfo, setFrameInfo] = useState<FrameInfo>({ progress: 0, frame: 0, total: 1, canSeek: false });
   const [scrubbing, setScrubbing] = useState(false);
   const [wiping, setWiping] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const audioPopoverRef = useRef<HTMLDivElement>(null);
+  const audioTriggerRef = useRef<HTMLButtonElement>(null);
+  const musicInputRef = useRef<HTMLInputElement>(null);
   const wipeDrag = useRef<number | null>(null);
   const scrubDrag = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (off) setAudioOpen(false);
+  }, [off]);
+
+  useEffect(() => {
+    if (!audioOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (audioPopoverRef.current?.contains(target) || audioTriggerRef.current?.contains(target)) return;
+      setAudioOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAudioOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [audioOpen]);
   const [over, setOver] = useState(false);
   /** The same, for the listeners below, which must read it at once (the render that draws it comes later). */
   const overNow = useRef(false);
@@ -692,6 +762,8 @@ export const Stage: React.FC<{
                   footage={footage}
                   playing={playing}
                   hidden={hasReel}
+                  audioMuted={audio.muted}
+                  sourceVolume={audio.sourceVolume}
                   compare={activeCompare}
                   onStatus={engineReport}
                   onFrameInfo={hasReel ? undefined : setFrameInfo}
@@ -705,6 +777,8 @@ export const Stage: React.FC<{
                   footage={footage}
                   playing={playing}
                   under={under}
+                  audioMuted={hasEngine ? true : audio.muted}
+                  sourceVolume={audio.sourceVolume}
                   onStatus={reelReport}
                   onFrameInfo={setFrameInfo}
                   controllerRef={reelCtlRef}
@@ -715,6 +789,8 @@ export const Stage: React.FC<{
                   key={`footage:${mount}`}
                   footage={footage}
                   playing={playing}
+                  audioMuted={audio.muted}
+                  sourceVolume={audio.sourceVolume}
                   onStatus={footageReport}
                   onFrameInfo={setFrameInfo}
                   controllerRef={untreatedCtlRef}
@@ -726,7 +802,7 @@ export const Stage: React.FC<{
                   data-compare-raw=""
                   style={{ clipPath: activeCompare.mode === "before" ? "none" : `inset(0 ${((1 - activeCompare.split) * 100).toFixed(2)}% 0 0)` }}
                 >
-                  <Untreated key={`raw:${mount}:${footage.id}`} footage={footage} playing={playing} onStatus={() => {}} />
+                  <Untreated key={`raw:${mount}:${footage.id}`} footage={footage} playing={playing} audioMuted={true} onStatus={() => {}} />
                 </div>
               ) : null}
             </div>
@@ -825,6 +901,20 @@ export const Stage: React.FC<{
               </button>
             ) : null}
             <button
+              ref={audioTriggerRef}
+              type="button"
+              className={cls("stage-pill-btn stage-audio-trigger", (audioOpen || (!audio.muted && (audio.ambience !== "off" || Boolean(audio.music)))) && "is-on")}
+              data-audio-panel-toggle={audioOpen ? "open" : "closed"}
+              aria-expanded={audioOpen}
+              aria-haspopup="dialog"
+              title={ui.audioPanelTitle}
+              onClick={() => setAudioOpen((o) => !o)}
+            >
+              <SpeakerIcon muted={audio.muted} />
+              <span>{audio.ambience !== "off" ? `${AMBIENCE_ICONS[audio.ambience]} ${ui.audioPanelButton}` : ui.audioPanelButton}</span>
+              {audio.music ? <span className="stage-audio-dot" aria-hidden="true" /> : null}
+            </button>
+            <button
               type="button"
               className="stage-pill-btn"
               data-snapshot=""
@@ -836,6 +926,150 @@ export const Stage: React.FC<{
               <CameraIcon />
             </button>
           </div>
+          {audioOpen ? (
+            <div ref={audioPopoverRef} className="stage-audio-popover" role="dialog" aria-label={ui.audioPanelTitle} data-audio-popover="">
+              <div className="audio-head">
+                <span className="audio-title">{ui.audioPanelTitle}</span>
+                <div className="audio-head-actions">
+                  <button
+                    type="button"
+                    className={cls("icon-button audio-head-mute", !audio.muted && "is-on")}
+                    data-audio-popover-mute={audio.muted ? "muted" : "on"}
+                    aria-pressed={!audio.muted}
+                    aria-label={audio.muted ? ui.audioUnmuteAria : ui.audioMuteAria}
+                    title={audio.muted ? ui.audioUnmuteTitle : ui.audioMuteTitle}
+                    onClick={audio.onToggleMute}
+                  >
+                    <SpeakerIcon muted={audio.muted} />
+                  </button>
+                  <button type="button" className="export-close" aria-label={ui.audioPanelCloseAria} title={ui.close} onClick={() => setAudioOpen(false)}>
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+                      <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div className="audio-sec">
+                <div className="audio-sec-label">{ui.audioSourceSection}</div>
+                {audio.hasSourceAudio ? (
+                  <label className="audio-slider-row">
+                    <span className="audio-slider-name">{ui.audioSourceVolumeLabel}</span>
+                    <input
+                      type="range"
+                      className="audio-range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={audio.sourceVolume}
+                      data-audio-source-vol=""
+                      onChange={(e) => audio.onSourceVolume(Number(e.target.value))}
+                    />
+                    <span className="audio-slider-val">{Math.round(audio.sourceVolume * 100)}%</span>
+                  </label>
+                ) : (
+                  <p className="audio-note">{ui.audioNoSourceNote}</p>
+                )}
+              </div>
+
+              <div className="audio-sec">
+                <div className="audio-sec-label">{ui.audioAmbienceSection}</div>
+                <div className="audio-grid" role="radiogroup" aria-label={ui.audioAmbienceSection}>
+                  {AMBIENCE_IDS.map((id) => {
+                    const active = audio.ambience === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={cls("audio-chip", active && "is-on")}
+                        data-ambience={id}
+                        title={ui.audioAmbienceDescs[id]}
+                        onClick={() => audio.onAmbience(id)}
+                      >
+                        <span className="audio-chip-icon" aria-hidden="true">
+                          {AMBIENCE_ICONS[id]}
+                        </span>
+                        <span className="audio-chip-name">{ui.audioAmbienceNames[id]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {audio.ambience !== "off" ? (
+                  <>
+                    <p className="audio-note">{ui.audioAmbienceDescs[audio.ambience]}</p>
+                    <label className="audio-slider-row">
+                      <span className="audio-slider-name">{ui.audioAmbienceVolumeLabel}</span>
+                      <input
+                        type="range"
+                        className="audio-range"
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        value={audio.ambienceVolume}
+                        data-audio-ambience-vol=""
+                        onChange={(e) => audio.onAmbienceVolume(Number(e.target.value))}
+                      />
+                      <span className="audio-slider-val">{Math.round(audio.ambienceVolume * 100)}%</span>
+                    </label>
+                  </>
+                ) : null}
+              </div>
+
+              <div className="audio-sec">
+                <div className="audio-sec-label">{ui.audioMusicSection}</div>
+                {audio.music ? (
+                  <>
+                    <div className="audio-track" data-audio-music-track="">
+                      <span className="audio-track-name" title={audio.music.name}>
+                        🎵 {audio.music.name}
+                      </span>
+                      <span className="audio-track-dur">{clock(audio.music.duration).replace(/\.\d$/, "")}</span>
+                      <button type="button" className="text-button audio-track-rm" data-audio-music-remove="" onClick={audio.onRemoveMusic}>
+                        {ui.audioMusicRemove}
+                      </button>
+                    </div>
+                    <label className="audio-slider-row">
+                      <span className="audio-slider-name">{ui.audioMusicVolumeLabel}</span>
+                      <input
+                        type="range"
+                        className="audio-range"
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        value={audio.musicVolume}
+                        data-audio-music-vol=""
+                        onChange={(e) => audio.onMusicVolume(Number(e.target.value))}
+                      />
+                      <span className="audio-slider-val">{Math.round(audio.musicVolume * 100)}%</span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <BarButton disabled={audio.loadingMusic} onClick={() => musicInputRef.current?.click()} data={{ "data-audio-music-upload": "" }}>
+                      {audio.loadingMusic ? ui.audioMusicLoading : ui.audioMusicLoadButton}
+                    </BarButton>
+                    <p className="audio-note">{ui.audioMusicPrivacy}</p>
+                  </>
+                )}
+                <input
+                  ref={musicInputRef}
+                  type="file"
+                  className="upload-input"
+                  accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.weba"
+                  data-audio-music-input=""
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) audio.onPickMusic(f);
+                  }}
+                />
+              </div>
+
+              <p className="audio-note audio-export-note">{ui.audioExportAutoNote}</p>
+            </div>
+          ) : null}
           <div className="stage-transport">
             <button
               type="button"
@@ -846,6 +1080,18 @@ export const Stage: React.FC<{
               onClick={onPlay}
             >
               <PlayIcon />
+            </button>
+            <button
+              type="button"
+              className={cls("stage-button stage-audio-btn", !audio.muted && "is-on")}
+              data-audio-mute={audio.muted ? "muted" : "on"}
+              aria-pressed={!audio.muted}
+              aria-label={audio.muted ? ui.audioUnmuteAria : ui.audioMuteAria}
+              title={audio.muted ? ui.audioUnmuteTitle : ui.audioMuteTitle}
+              onClick={audio.onToggleMute}
+            >
+              <SpeakerIcon muted={audio.muted} />
+              {audio.ambience !== "off" || audio.music ? <span className="stage-audio-dot" aria-hidden="true" /> : null}
             </button>
             {showScrubber ? (
               <>

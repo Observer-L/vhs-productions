@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 // @ts-expect-error -- @types/react-dom is not installed; createRoot is used as React 19 documents it
 import { createRoot } from "react-dom/client";
 import { getCustomLut, parseCubeLut, setCustomLut, subscribeCustomLut } from "../../engine/machina/gl/lut";
+import { LiveAudioController, looksLikeAudio, probeAudioFile } from "./audio";
 import * as engineSide from "./engine";
 import { FOOTAGE, footageById } from "./footage";
 import { I18nProvider, LANGS, useI18n, type I18n, type Lang } from "./i18n";
@@ -24,7 +25,7 @@ import {
 import * as reelSide from "./reel";
 import { Cassette } from "./shell/cassette";
 import { BarButton, cls, Dropdown, ParamRow, Slider, Switch, keyboardFocus } from "./shell/controls";
-import { ExportPanel, ExportRunning, useExport } from "./shell/exporter";
+import { ExportPanel, ExportRunning, lengthOf as footageLengthOf, useExport } from "./shell/exporter";
 import { FootagePicker } from "./shell/footage";
 import { EffectList } from "./shell/list";
 import { PHONE, TOUCH, useMedia } from "./shell/media";
@@ -33,7 +34,7 @@ import { PresetsPanel } from "./shell/presets";
 import { Stage, type ViewMode } from "./shell/stage";
 import { DropOverlay, useUpload, type Said } from "./shell/upload";
 import * as S from "./stack";
-import { GROUPS, type CompareState, type EffectMeta, type FootageDef, type Layer, type Params, type Side, type StageController } from "./types";
+import { GROUPS, type AmbienceId, type CompareState, type EffectMeta, type ExportAudioMix, type FootageDef, type Layer, type MusicTrack, type Params, type Side, type StageController } from "./types";
 import "./style.css";
 
 /**
@@ -301,12 +302,35 @@ const App: React.FC = () => {
   const [cut, setCut] = useState(false);
   const [compare, setCompare] = useState<CompareState>({ mode: "off", split: 0.5 });
   const [capturing, setCapturing] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(true);
+  const [sourceVolume, setSourceVolume] = useState(1);
+  const [ambience, setAmbience] = useState<AmbienceId>("off");
+  const [ambienceVolume, setAmbienceVolume] = useState(0.45);
+  const [music, setMusic] = useState<MusicTrack | null>(null);
+  const [musicVolume, setMusicVolume] = useState(0.7);
+  const [loadingMusic, setLoadingMusic] = useState(false);
+  const audioCtlRef = useRef<LiveAudioController | null>(null);
+  const musicReads = useRef(0);
   const [customLutInfo, setCustomLutInfo] = useState(() => getCustomLut());
   const lutInputRef = useRef<HTMLInputElement>(null);
   const engineCtlRef = useRef<StageController | null>(null);
   const reelCtlRef = useRef<StageController | null>(null);
   const untreatedCtlRef = useRef<StageController | null>(null);
   useEffect(() => subscribeCustomLut(() => setCustomLutInfo(getCustomLut())), []);
+  useEffect(() => {
+    const ctl = new LiveAudioController();
+    audioCtlRef.current = ctl;
+    return () => {
+      ctl.dispose();
+      if (audioCtlRef.current === ctl) audioCtlRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    const u = music?.url;
+    return () => {
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [music]);
   const chooseView = (v: ViewMode) => {
     setView(v);
     try {
@@ -318,6 +342,70 @@ const App: React.FC = () => {
 
   const exp = useExport({ sides: SIDES, say });
   const running = exp.state.phase === "running";
+
+  useEffect(() => {
+    const sync = () => {
+      audioCtlRef.current?.sync({
+        playing,
+        muted: audioMuted,
+        exporting: running,
+        hidden: typeof document !== "undefined" ? document.hidden : false,
+        ambience,
+        ambienceVolume,
+        music,
+        musicVolume,
+      });
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [playing, audioMuted, running, ambience, ambienceVolume, music, musicVolume]);
+
+  const toggleAudioMute = useCallback(() => {
+    audioCtlRef.current?.unlock();
+    setAudioMuted((m) => !m);
+  }, []);
+  const selectAmbience = useCallback((next: AmbienceId) => {
+    setAmbience(next);
+    if (next !== "off") {
+      setAudioMuted(false);
+      audioCtlRef.current?.unlock();
+    }
+  }, []);
+  const pickMusicFile = useCallback(
+    async (file: File) => {
+      const { ui: curUi } = i18nRef.current;
+      if (!looksLikeAudio(file)) {
+        say({ head: curUi.audioMusicFailedHead, text: curUi.audioMusicNotAudioText });
+        return;
+      }
+      const id = ++musicReads.current;
+      setLoadingMusic(true);
+      try {
+        const track = await probeAudioFile(file);
+        if (id !== musicReads.current) {
+          URL.revokeObjectURL(track.url);
+          return;
+        }
+        setMusic(track);
+        setAudioMuted(false);
+        audioCtlRef.current?.unlock();
+        say({ head: i18nRef.current.ui.audioMusicLoadedHead(track.name, S.clock(track.duration).replace(/\.\d$/, "")) });
+      } catch (e) {
+        if (id !== musicReads.current) return;
+        say({ head: i18nRef.current.ui.audioMusicFailedHead, text: e instanceof Error ? e.message : undefined });
+      } finally {
+        if (id === musicReads.current) setLoadingMusic(false);
+      }
+    },
+    [say],
+  );
+  const removeMusic = useCallback(() => {
+    musicReads.current++;
+    setLoadingMusic(false);
+    setMusic(null);
+    say({ head: i18nRef.current.ui.audioMusicRemovedHead });
+  }, [say]);
 
   /**
    * A stack on screen (with its selection): on the footage the visitor has if it can use it, else on
@@ -607,6 +695,7 @@ const App: React.FC = () => {
     commit({ ...c, params: { ...c.params, ...S.resetParams(CAT, c.ids) } }, []);
     setMount((m) => m + 1);
     setPlaying(true);
+    audioCtlRef.current?.seekMusic(0);
   }, [commit, recordHistory]);
   const selectLayerForPanel = useCallback((id: string) => {
     selectLayer(id);
@@ -649,6 +738,11 @@ const App: React.FC = () => {
     if (engineCtlRef.current?.seek) engineCtlRef.current.seek(frac);
     if (reelCtlRef.current?.seek) reelCtlRef.current.seek(frac);
     if (untreatedCtlRef.current?.seek) untreatedCtlRef.current.seek(frac);
+    const f = CAT.footageById.get(cur.current.footage);
+    if (f) {
+      const len = footageLengthOf(f);
+      if (len > 0) audioCtlRef.current?.seekMusic(frac * len);
+    }
   }, []);
 
   const loadCubeFile = useCallback((file: File) => {
@@ -715,6 +809,9 @@ const App: React.FC = () => {
           ev.preventDefault();
           setCompare((prev) => ({ ...prev, mode: prev.mode === "off" ? "before" : "off" }));
         }
+      } else if ((ev.key === "m" || ev.key === "M") && !ev.repeat) {
+        ev.preventDefault();
+        toggleAudioMute();
       } else if (ev.key === "[") {
         ev.preventDefault();
         stepFrame(-1);
@@ -735,7 +832,7 @@ const App: React.FC = () => {
       window.removeEventListener("keydown", on);
       window.removeEventListener("keyup", off);
     };
-  }, [visible, show, running, undo, redo, stepFrame]);
+  }, [visible, show, running, undo, redo, stepFrame, toggleAudioMute]);
 
   // ------------------------------------------------------------------------------- the picture
   const activeIds = useMemo(() => screen.ids.filter((id) => !disabledSet.has(id)), [screen.ids, disabledSet]);
@@ -1007,6 +1104,18 @@ const App: React.FC = () => {
     </section>
   );
 
+  const exportAudioMix = useMemo<ExportAudioMix>(
+    () => ({
+      includeSource: Boolean(footage.upload?.audio),
+      sourceVolume,
+      ambience,
+      ambienceVolume,
+      musicFile: music?.file ?? null,
+      musicVolume,
+    }),
+    [footage.upload?.audio, sourceVolume, ambience, ambienceVolume, music?.file, musicVolume],
+  );
+
   return (
     <div className={cls("app", phone && "is-phone", exportOpen && "is-exporting")} data-tab={tab}>
       <header className="top" data-top="">
@@ -1116,6 +1225,41 @@ const App: React.FC = () => {
           onSeek={seekFrame}
           onSnapshot={() => void captureStill("png")}
           capturing={capturing}
+          audio={{
+            muted: audioMuted,
+            onToggleMute: toggleAudioMute,
+            sourceVolume,
+            onSourceVolume: (v) => {
+              setSourceVolume(v);
+              if (v > 0.001 && audioMuted) {
+                setAudioMuted(false);
+                audioCtlRef.current?.unlock();
+              }
+            },
+            hasSourceAudio: Boolean(footage.upload?.audio),
+            ambience,
+            onAmbience: selectAmbience,
+            ambienceVolume,
+            onAmbienceVolume: (v) => {
+              setAmbienceVolume(v);
+              if (v > 0.001 && audioMuted) {
+                setAudioMuted(false);
+                audioCtlRef.current?.unlock();
+              }
+            },
+            music,
+            onPickMusic: (f) => void pickMusicFile(f),
+            onRemoveMusic: removeMusic,
+            musicVolume,
+            onMusicVolume: (v) => {
+              setMusicVolume(v);
+              if (v > 0.001 && audioMuted) {
+                setAudioMuted(false);
+                audioCtlRef.current?.unlock();
+              }
+            },
+            loadingMusic,
+          }}
           engineCtlRef={engineCtlRef}
           reelCtlRef={reelCtlRef}
           untreatedCtlRef={untreatedCtlRef}
@@ -1143,6 +1287,7 @@ const App: React.FC = () => {
             long={S.qualityLong(quality)}
             aspect={aspect}
             cropped={cut}
+            audioMix={exportAudioMix}
             onStart={exp.start}
             onExportStill={(fmt) => void captureStill(fmt)}
             capturingStill={capturing}

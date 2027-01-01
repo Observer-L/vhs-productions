@@ -1898,7 +1898,7 @@ if (part("list"))
       ok(links.length === 1 && a.getAttribute("href") === "https://github.com/Observer-L" && a.getAttribute("target") === "_blank" && a.getAttribute("rel") === "noopener noreferrer", `the credit's link: ${a?.outerHTML?.slice(0, 200)}`);
       ok(a?.matches(".credit-link") && text(a).toUpperCase() === "@OBSERVER-L" && a.getAttribute("aria-label") === "Observer-L on GitHub" && !a.hasAttribute("tabindex") && !a.closest("[inert]"), "the credit's link is not the name, labelled for a screen reader and reachable by keyboard");
     }
-    const odd = btn.filter((b) => !b.matches(".dropdown-bar, .switch, .row-add, .layer-remove, .bar-button, .stage-button, .footage-tile, .footage-upload, .footage-fold, .footage-remove, .icon-button, .text-button, .export-close, .tab"));
+    const odd = btn.filter((b) => !b.matches(".dropdown-bar, .switch, .row-add, .layer-remove, .bar-button, .stage-button, .stage-pill-btn, .audio-chip, .footage-tile, .footage-upload, .footage-fold, .footage-remove, .icon-button, .text-button, .export-close, .tab, .top-icon-btn, .layer-mute, .param-reset, .preset-submit, .preset-pill, .preset-action"));
     ok(!odd.length, `buttons of no known kind: ${odd.map((b) => b.outerHTML.slice(0, 80)).join("; ")}`);
     // no button inside a button: a row's "+" and a layer's "x" stand beside its main part, in its container
     step = "buttons inside buttons";
