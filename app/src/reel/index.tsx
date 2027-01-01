@@ -199,7 +199,9 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, aud
       if (!force && now - lastInfoAt < 90) return;
       lastInfoAt = now;
       const canSeek = !(footage.kind === "upload" && footage.upload?.media === "image");
-      cb({ progress: duration > 1 ? f / (duration - 1) : 0, frame: f, total: duration, canSeek });
+      const dur = duration / FPS;
+      const prog = duration > 1 ? f / (duration - 1) : 0;
+      cb({ progress: prog, frame: f, total: duration, canSeek, time: prog * dur, duration: dur });
     };
     const onFrame = (e: { detail: { frame: number } }) => {
       frames++;
@@ -233,6 +235,7 @@ export const View: React.FC<ViewProps> = ({ layers, footage, playing, under, aud
           emitFrame(next, true);
         },
         currentFrame: () => clock.current.frame,
+        currentProgress: () => (duration > 1 ? clock.current.frame / (duration - 1) : 0),
       };
     }
     const tick = () => {

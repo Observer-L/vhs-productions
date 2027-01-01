@@ -131,6 +131,8 @@ export type Recipe = {
   defocusAdd?: number;
   /** Organic handheld camera drift, breathing & micro-roll applied on top of the active camera. */
   handheld?: { amount: number; speed: number; roll: number };
+  /** Exact 1:1 original framing (no CRT overscan margin, glass bulge, breathing or default distortion). */
+  exactFrame?: boolean;
 };
 export type EngineEffect = EffectMeta & {
   /**
@@ -205,7 +207,11 @@ const UPLOAD: Plate = { ...CLIP };
  * says for the frame (`aspect`): the window with the films' margin, or with `cover` the tube's
  * whole height as well, or in a place (`room`) the tube's whole height; centred, in its own shape.
  */
-const plateOf = (f: FootageDef, cover = false, aspect = FILM_ASPECT, room = false): Plate => {
+const plateOf = (f: FootageDef, cover = false, aspect = FILM_ASPECT, room = false, exact = false): Plate => {
+  if (exact) {
+    const af = f.kind === "upload" ? footageAspect(f) : f.aspect;
+    return { ...(f.kind === "reel" ? REEL : f.kind === "clip" ? CLIP : UPLOAD), aspect: af, w: fitWidth(af, aspect, "exact") };
+  }
   if (f.kind !== "upload" && aspect === FILM_ASPECT) return f.kind === "reel" ? { ...REEL, aspect: f.aspect, w: cover ? 4 / 3 : REEL.w } : { ...CLIP, aspect: f.aspect };
   const af = footageAspect(f);
   return { ...(f.kind === "reel" ? REEL : f.kind === "clip" ? CLIP : UPLOAD), aspect: af, w: fitWidth(af, aspect, room ? "tube" : cover ? "cover" : "clean") };
@@ -295,6 +301,7 @@ export const merge = (list: Recipe[]): Recipe => {
     if (r.place) R.place = r.place;
     if (r.defocusAdd !== undefined) R.defocusAdd = (R.defocusAdd ?? 0) + r.defocusAdd;
     if (r.handheld) R.handheld = r.handheld;
+    if (r.exactFrame !== undefined) R.exactFrame = r.exactFrame;
   }
   return R;
 };
@@ -364,7 +371,7 @@ const shapeTube = (kind: Kind, R: Recipe): Partial<Tube> | undefined => {
  * sets (the stack's base recipe gives the clean camera, so `R.cam` is there unless an instrument
  * has just been told to forget it and given its own).
  */
-const applyCamMods = (cam: Cam, t: number, R: Pick<Recipe, "defocusAdd" | "handheld">): Cam => {
+const applyCamMods = (cam: Cam, t: number, R: Pick<Recipe, "defocusAdd" | "handheld">, aspect = FILM_ASPECT): Cam => {
   let out = cam;
   if (R.defocusAdd && R.defocusAdd > 0) {
     out = { ...out, defocus: (out.defocus ?? 0) + R.defocusAdd };
@@ -372,8 +379,11 @@ const applyCamMods = (cam: Cam, t: number, R: Pick<Recipe, "defocusAdd" | "handh
   if (R.handheld && (R.handheld.amount > 0 || R.handheld.roll > 0)) {
     const { amount, speed, roll } = R.handheld;
     const sec = (t / 30) * speed;
-    const dx = (Math.sin(sec * 1.37) * 0.52 + Math.sin(sec * 3.11 + 1.4) * 0.31 + Math.sin(sec * 6.73 + 0.5) * 0.17) * 0.018 * amount;
-    const dy = (Math.cos(sec * 1.13 + 0.7) * 0.52 + Math.sin(sec * 2.89 + 2.1) * 0.31 + Math.cos(sec * 6.19 + 1.9) * 0.17) * 0.014 * amount;
+    // Scale drift proportionally to the effective window on the tube so vertical/square frames stay edge-safe
+    const effW = out.span * spanFactor(aspect);
+    const effH = effW / (0.75 * aspect);
+    const dx = (Math.sin(sec * 1.37) * 0.52 + Math.sin(sec * 3.11 + 1.4) * 0.31 + Math.sin(sec * 6.73 + 0.5) * 0.17) * 0.018 * effW * amount;
+    const dy = (Math.cos(sec * 1.13 + 0.7) * 0.52 + Math.sin(sec * 2.89 + 2.1) * 0.31 + Math.cos(sec * 6.19 + 1.9) * 0.17) * 0.018 * effH * amount;
     const dRoll = (Math.sin(sec * 0.91 + 0.4) * 0.6 + Math.sin(sec * 2.47 + 1.8) * 0.4) * 1.35 * roll;
     // gentle auto-zoom so handheld drift and roll never reveal black tube edges
     const zoom = 1 + 0.045 * amount + 0.02 * roll;
@@ -388,7 +398,7 @@ const applyCamMods = (cam: Cam, t: number, R: Pick<Recipe, "defocusAdd" | "handh
 };
 
 export const specOf = (g: FootageDef, t: number, R: Recipe, aspect = FILM_ASPECT, shift = 0): Spec => {
-  const cam = applyCamMods(R.cam ?? breathe(flat(SPAN), t), t, R);
+  const cam = applyCamMods(R.cam ?? breathe(flat(SPAN), t), t, R, aspect);
   const kind = R.kind ?? "cells";
   const more = { signal: R.signal, tube: shapeTube(kind, R), lens: R.lens, tile: R.tile };
   if (R.instrument) {
@@ -400,7 +410,7 @@ export const specOf = (g: FootageDef, t: number, R: Recipe, aspect = FILM_ASPECT
     if ("ring" in R) spec.ring = R.ring;
     return spec;
   }
-  const plate = R.noPlate ? undefined : { ...plateOf(g, R.cover, aspect, Boolean(R.place)), ...R.plate };
+  const plate = R.noPlate ? undefined : { ...plateOf(g, R.cover, aspect, Boolean(R.place), Boolean(R.exactFrame)), ...R.plate };
   const look = R.place ? inPlace(kind, R.place.name, R.place.view, R.place.screens, { ...more, plate }) : crt(kind, cam, { ...more, plate });
   const spec: Spec = { draw: nothing, plate: R.noPlate ? null : { name: g.id, index: frameOf(g, t + shift) }, look };
   if ("ring" in R) spec.ring = R.ring;
@@ -433,6 +443,14 @@ const HOLD = 36;
  * footage seen through an instrument plays on through it (footage seen as it is starts again with
  * each shot, as before).
  */
+/** Pure optical & color-grading engine filters that preserve exact 1:1 original framing when not paired with CRT/VHS faults. */
+const EXACT_OPTICAL_IDS = new Set(["B18", "B19", "C03", "C05", "C11", "C12", "C13"]);
+const POST_LEGACY_OPTICAL = new Set(["B18", "B19", "C12", "C13"]);
+const usesExactFrame = (ls: Laid[], f: FootageDef) =>
+  ls.length > 0 &&
+  ls.every(({ e }) => EXACT_OPTICAL_IDS.has(e.id)) &&
+  (f.kind === "upload" || ls.some(({ e }) => POST_LEGACY_OPTICAL.has(e.id)));
+
 export const stackOf = (layers: { e: EngineEffect; p: Params }[], f: FootageDef, shift = 0): Built => {
   const ls = layers.map(({ e, p }) => ({ e, p: paramsOf(e, p) }));
   // a file's stretch that starts later in the footage (drive.ts filePlanner): its frames are the
@@ -448,7 +466,12 @@ export const stackOf = (layers: { e: EngineEffect; p: Params }[], f: FootageDef,
   if (filmAt >= 0) return shaped(fromFilm(ls, filmAt, f, aspect, shift));
   const last = [...ls].reverse().find(({ e }) => e.transition);
   if (!last) {
-    const shots = held((t) => specOf(f, t, merge([{ cam: breathe(flat(SPAN), t) }, ...recipesAt(f, t)]), aspect, shift));
+    const exact = usesExactFrame(ls, f);
+    const base = (t: number): Recipe =>
+      exact
+        ? { cam: flat(SPAN), exactFrame: true, tube: { bulge: 0 }, signal: { jitter: 0, wobble: 0 }, lens: { distort: 0, ca: 0 } }
+        : { cam: breathe(flat(SPAN), t) };
+    const shots = held((t) => specOf(f, t, merge([base(t), ...recipesAt(f, t)]), aspect, shift));
     return shaped({ shots, uses: showsFootage(merge(recipesAt(f, 0))) ? [f] : [], frame: (t) => frameAt(shots, t) });
   }
   const other = partnerOf(f);

@@ -302,7 +302,7 @@ const App: React.FC = () => {
   const [cut, setCut] = useState(false);
   const [compare, setCompare] = useState<CompareState>({ mode: "off", split: 0.5 });
   const [capturing, setCapturing] = useState(false);
-  const [audioMuted, setAudioMuted] = useState(true);
+  const [audioMuted, setAudioMuted] = useState(false);
   const [sourceVolume, setSourceVolume] = useState(1);
   const [ambience, setAmbience] = useState<AmbienceId>("off");
   const [ambienceVolume, setAmbienceVolume] = useState(0.45);
@@ -320,7 +320,12 @@ const App: React.FC = () => {
   useEffect(() => {
     const ctl = new LiveAudioController();
     audioCtlRef.current = ctl;
+    const unlockOnGesture = () => ctl.unlock();
+    document.addEventListener("pointerdown", unlockOnGesture, { capture: true, passive: true });
+    document.addEventListener("keydown", unlockOnGesture, { capture: true, passive: true });
     return () => {
+      document.removeEventListener("pointerdown", unlockOnGesture, true);
+      document.removeEventListener("keydown", unlockOnGesture, true);
       ctl.dispose();
       if (audioCtlRef.current === ctl) audioCtlRef.current = null;
     };

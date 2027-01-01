@@ -108,12 +108,16 @@ export type Upload = {
 
 export type CompareMode = "off" | "wipe" | "before";
 export type CompareState = { mode: CompareMode; split: number };
-export type FrameInfo = { progress: number; frame: number; total: number; canSeek: boolean };
+export type FrameInfo = { progress: number; frame: number; total: number; canSeek: boolean; time?: number; duration?: number };
 export type StageController = {
   step?: (delta: number) => void;
   seek?: (frac: number) => void;
   snapshot?: () => HTMLCanvasElement | null;
   currentFrame?: () => number;
+  /** Current 0..1 playback position for instant split-compare synchronization. */
+  currentProgress?: () => number | null;
+  /** Live raw source image/video frame currently rendered by the engine (zero-drift mirror). */
+  rawFrame?: () => TexImageSource | null;
 };
 
 export type EffectMeta = {

@@ -256,7 +256,7 @@ export const View: React.FC<ViewProps> = (props) => {
       if (!c || c.mode === "off") return [0, 0.5];
       return [c.mode === "before" ? 2 : 1, c.split];
     };
-    const emitFrameInfo = (force = false) => {
+    const emitFrameInfo = (force = false, overrideProgress?: number) => {
       const cb = latest.current.onFrameInfo;
       if (!cb || !built) return;
       const now = performance.now();
@@ -269,16 +269,18 @@ export const View: React.FC<ViewProps> = (props) => {
       }
       const rs = reelSourceOf(f);
       if (rs) {
-        const [a, b] = rs.bounds;
-        const total = Math.max(1, Math.round((b - a) * 30));
-        const prog = rs.progress;
-        cb({ progress: prog, frame: Math.round(prog * total), total, canSeek: true });
+        const dur = rs.durationSeconds;
+        const total = Math.max(1, Math.round(dur * 30));
+        const prog = overrideProgress !== undefined ? overrideProgress : rs.progress;
+        cb({ progress: prog, frame: Math.round(prog * total), total, canSeek: true, time: prog * dur, duration: dur });
         return;
       }
       const clipTotal = f.kind === "clip" ? Math.max(1, Math.round(((f.count ?? 97) * 30) / (f.fps || 24))) : (built.loop ?? 300);
       const cur = Math.max(0, drawn);
       const pos = cur % clipTotal;
-      cb({ progress: clipTotal > 1 ? pos / (clipTotal - 1) : 0, frame: pos, total: clipTotal, canSeek: true });
+      const prog = overrideProgress !== undefined ? overrideProgress : clipTotal > 1 ? pos / (clipTotal - 1) : 0;
+      const dur = clipTotal / 30;
+      cb({ progress: prog, frame: Math.round(prog * Math.max(0, clipTotal - 1)), total: clipTotal, canSeek: true, time: prog * dur, duration: dur });
     };
     /**
      * The status with the picture up: loading while some of the stack's footage is still coming (a
@@ -486,6 +488,11 @@ export const View: React.FC<ViewProps> = (props) => {
       dirty = true;
       wake();
     };
+    const onSeekLanded = () => {
+      dirty = true;
+      wake();
+      emitFrameInfo(true);
+    };
     wakeRef.current = wake;
     const unsubLut = subscribeCustomLut(markDirtyAndWake);
     if (latest.current.controllerRef) {
@@ -496,7 +503,7 @@ export const View: React.FC<ViewProps> = (props) => {
           drawn = Math.max(-1, next - 1);
           const f = latest.current.footage;
           const rs = reelSourceOf(f);
-          if (rs) rs.stepFrames(delta, markDirtyAndWake);
+          if (rs) rs.stepFrames(delta, onSeekLanded);
           dirty = true;
           wake();
           emitFrameInfo(true);
@@ -506,7 +513,7 @@ export const View: React.FC<ViewProps> = (props) => {
           const f = latest.current.footage;
           const rs = reelSourceOf(f);
           if (rs) {
-            rs.seekFraction(clamped, markDirtyAndWake);
+            rs.seekFraction(clamped, onSeekLanded);
           } else {
             const total = f.kind === "clip" ? Math.max(1, Math.round(((f.count ?? 97) * 30) / (f.fps || 24))) : (built?.loop ?? 300);
             const target = Math.round(clamped * Math.max(1, total - 1));
@@ -515,7 +522,7 @@ export const View: React.FC<ViewProps> = (props) => {
           }
           dirty = true;
           wake();
-          emitFrameInfo(true);
+          emitFrameInfo(true, clamped);
         },
         snapshot: () => {
           if (!s || !s.canvas.width || !s.canvas.height) return null;
@@ -535,6 +542,14 @@ export const View: React.FC<ViewProps> = (props) => {
           return out;
         },
         currentFrame: () => Math.max(0, drawn),
+        currentProgress: () => {
+          const f = latest.current.footage;
+          const rs = reelSourceOf(f);
+          if (rs) return rs.progress;
+          const total = f.kind === "clip" ? Math.max(1, Math.round(((f.count ?? 97) * 30) / (f.fps || 24))) : (built?.loop ?? 300);
+          return total > 1 ? (Math.max(0, drawn) % total) / (total - 1) : 0;
+        },
+        rawFrame: () => lastInput?.a.plate ?? reelSourceOf(latest.current.footage)?.frame() ?? null,
       };
     }
     schedule();

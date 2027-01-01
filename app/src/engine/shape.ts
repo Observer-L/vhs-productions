@@ -57,11 +57,12 @@ const SWAY = 1.04;
  *          camera looks (for 16:9 footage the tube's whole height, the films' 4/3)
  *   tube   the tube's whole height (a place, where the tube is seen whole and square on)
  */
-export const fitWidth = (af: number, a: number, how: "clean" | "cover" | "tube"): number => {
+export const fitWidth = (af: number, a: number, how: "clean" | "cover" | "tube" | "exact"): number => {
   // the tube's whole height: 0.75 picture widths
   const tall = 0.75 * af;
   if (how === "tube") return tall;
   const ww = SPAN * spanFactor(a), wh = ww / a;
+  if (how === "exact") return Math.max(ww, wh * af);
   const clean = MARGIN * Math.max(ww, wh * af);
   return how === "cover" ? Math.max(clean, tall, Math.min(1, WHOLE_SPAN * spanFactor(a) * SWAY)) : clean;
 };

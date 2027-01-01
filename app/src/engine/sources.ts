@@ -58,6 +58,11 @@ export class ReelSource {
   /** A play() is under way; and how many in a row the browser has refused. */
   private asking = false;
   private refused = 0;
+  private onSeekedCb: (() => void) | null = null;
+  /** True if the browser temporarily blocked unmuted autoplay until the next user gesture. */
+  private waitingGestureUnmute = false;
+  private gestureUnlockCb: (() => void) | null = null;
+  readonly hasAudio: boolean;
   constructor(readonly footage: FootageDef) {
     const v = document.createElement("video");
     v.muted = true;
@@ -67,6 +72,7 @@ export class ReelSource {
     v.setAttribute("muted", "");
     v.setAttribute("playsinline", "");
     const upload = footage.kind === "upload";
+    this.hasAudio = upload && Boolean(footage.upload?.audio);
     this.start = upload ? 0 : (footage.t0 ?? 0) + 0.05;
     this.end = upload ? Infinity : (footage.t1 ?? 1) - 0.1;
     // a visitor's video plays whole: the browser loops it, with no seek of ours at its end
@@ -86,16 +92,37 @@ export class ReelSource {
   dispose() {
     this.gone = true;
     const v = this.video;
+    if (this.onSeekedCb) {
+      v.removeEventListener("seeked", this.onSeekedCb);
+      this.onSeekedCb = null;
+    }
+    this.clearGestureUnlock();
     v.pause();
     v.removeAttribute("src");
     v.load();
     v.remove();
     this.cur = this.prev = null;
   }
+  private clearGestureUnlock() {
+    if (!this.gestureUnlockCb) return;
+    document.removeEventListener("pointerdown", this.gestureUnlockCb, true);
+    document.removeEventListener("keydown", this.gestureUnlockCb, true);
+    this.gestureUnlockCb = null;
+  }
+  private armGestureUnlock() {
+    if (this.gestureUnlockCb || this.gone) return;
+    const cb = () => {
+      this.waitingGestureUnmute = false;
+      this.clearGestureUnlock();
+    };
+    this.gestureUnlockCb = cb;
+    document.addEventListener("pointerdown", cb, { capture: true, passive: true });
+    document.addEventListener("keydown", cb, { capture: true, passive: true });
+  }
   /** Keep it inside its stretch: called on every tick of the page. */
   keep(playing: boolean, muted = true, volume = 1) {
     const v = this.video;
-    const wantMuted = muted || volume <= 0.001;
+    const wantMuted = !this.hasAudio || muted || volume <= 0.001 || this.waitingGestureUnmute;
     const vol = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
     if (v.muted !== wantMuted) v.muted = wantMuted;
     if (Math.abs(v.volume - vol) > 0.005) v.volume = vol;
@@ -118,6 +145,15 @@ export class ReelSource {
   private ask() {
     this.asking = true;
     const done = (ok: boolean) => {
+      if (!ok && !this.video.muted && !this.gone) {
+        // Strict browser autoplay blocked unmuted play: start muted seamlessly and unmute on next user gesture
+        this.waitingGestureUnmute = true;
+        this.video.muted = true;
+        this.armGestureUnlock();
+        this.asking = false;
+        this.ask();
+        return;
+      }
       this.refused = ok ? 0 : this.refused + 1;
       // a refusal is not asked again at once: the next tick, at the soonest a quarter of a second on
       if (ok) this.asking = false;
@@ -189,13 +225,35 @@ export class ReelSource {
     const span = Math.max(0.05, b - a);
     return Math.max(0, Math.min(1, (this.video.currentTime - a) / span));
   }
+  get currentSeconds(): number {
+    const [a, b] = this.bounds;
+    return Math.max(0, Math.min(b - a, this.video.currentTime - a));
+  }
+  get durationSeconds(): number {
+    const [a, b] = this.bounds;
+    return Math.max(0.05, b - a);
+  }
+  private armSeeked(onLanded?: () => void) {
+    const v = this.video;
+    if (this.onSeekedCb) {
+      v.removeEventListener("seeked", this.onSeekedCb);
+      this.onSeekedCb = null;
+    }
+    if (!onLanded) return;
+    const cb = () => {
+      if (this.onSeekedCb === cb) this.onSeekedCb = null;
+      if (!this.gone) onLanded();
+    };
+    this.onSeekedCb = cb;
+    v.addEventListener("seeked", cb, { once: true });
+  }
   seekFraction(frac: number, onLanded?: () => void) {
     const v = this.video;
     if (v.readyState < 1) return;
     const [a, b] = this.bounds;
     const clamped = Math.max(0, Math.min(1, frac));
     const target = a + clamped * Math.max(0, b - a - 0.02);
-    if (onLanded) v.addEventListener("seeked", onLanded, { once: true });
+    this.armSeeked(onLanded);
     v.currentTime = target;
   }
   stepFrames(delta: number, onLanded?: () => void) {
@@ -204,7 +262,7 @@ export class ReelSource {
     const [a, b] = this.bounds;
     const dt = delta / (this.footage.fps || 24);
     const next = Math.max(a, Math.min(b - 0.02, v.currentTime + dt));
-    if (onLanded) v.addEventListener("seeked", onLanded, { once: true });
+    this.armSeeked(onLanded);
     v.currentTime = next;
   }
 }

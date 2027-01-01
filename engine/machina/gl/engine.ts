@@ -303,8 +303,10 @@ export const createEngine = (canvas: HTMLCanvasElement, W: number, H: number, SW
   ): [number, number, TexImageSource, number] => {
     const isVideo = typeof HTMLVideoElement !== "undefined" && img instanceof HTMLVideoElement;
     const isImg = typeof HTMLImageElement !== "undefined" && img instanceof HTMLImageElement;
-    const t = isVideo ? img.currentTime : NaN;
-    if ((isImg && img === prevRef) || (isVideo && img === prevRef && t === prevTime)) {
+    // Never cache currentTime while a <video> is mid-seek: currentTime updates synchronously before the new frame decodes.
+    const seeking = isVideo && img.seeking;
+    const t = isVideo && !seeking ? img.currentTime : NaN;
+    if ((isImg && img === prevRef) || (isVideo && !seeking && img === prevRef && Number.isFinite(t) && t === prevTime)) {
       return [prevW, prevH, prevRef, prevTime];
     }
     const [w, h] = sourceDims(img);

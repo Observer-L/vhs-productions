@@ -152,23 +152,70 @@ const Loader: React.FC<{ active: boolean; share?: number; load: string }> = ({ a
  * loaded. A file can fail, or come, before the first effect runs: what its element heard is kept
  * (with the address it heard it for), so the effect does not cover a failure with "loading".
  */
+/** Zero-drift mirror of the engine's exact live raw source frame for mixed-stack split compare. */
+const RawMirror: React.FC<{
+  under: LivePicture;
+  getFrame: () => TexImageSource | null;
+}> = ({ under, getFrame }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const live = useRef({ under, getFrame });
+  live.current = { under, getFrame };
+
+  useEffect(() => {
+    const paint = () => {
+      const c = canvasRef.current;
+      const src = live.current.getFrame();
+      if (!c || !src) return;
+      const sw =
+        (src as HTMLVideoElement).videoWidth ||
+        (src as HTMLImageElement).naturalWidth ||
+        (src as HTMLCanvasElement).width ||
+        0;
+      const sh =
+        (src as HTMLVideoElement).videoHeight ||
+        (src as HTMLImageElement).naturalHeight ||
+        (src as HTMLCanvasElement).height ||
+        0;
+      if (!(sw > 0 && sh > 0)) return;
+      const uc = live.current.under.canvas;
+      const dw = uc.width > 0 ? uc.width : sw;
+      const dh = uc.height > 0 ? uc.height : sh;
+      if (c.width !== dw || c.height !== dh) {
+        c.width = dw;
+        c.height = dh;
+      }
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const scale = Math.max(dw / sw, dh / sh);
+      const rw = sw * scale;
+      const rh = sh * scale;
+      ctx.drawImage(src as CanvasImageSource, (dw - rw) / 2, (dh - rh) / 2, rw, rh);
+    };
+    paint();
+    return under.subscribe(paint);
+  }, [under]);
+
+  return <canvas ref={canvasRef} className="untreated" />;
+};
+
 const Untreated: React.FC<{
   footage: FootageDef;
   playing: boolean;
   audioMuted?: boolean;
   sourceVolume?: number;
+  syncProgress?: () => number | null;
   onStatus: (s: ViewStatus) => void;
   onFrameInfo?: (info: FrameInfo) => void;
   controllerRef?: React.MutableRefObject<StageController | null>;
-}> = ({ footage, playing, audioMuted = true, sourceVolume = 1, onStatus, onFrameInfo, controllerRef }) => {
+}> = ({ footage, playing, audioMuted = true, sourceVolume = 1, syncProgress, onStatus, onFrameInfo, controllerRef }) => {
   const { ui } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const [frame, setFrame] = useState(0);
   const frameRef = useRef(frame);
   frameRef.current = frame;
-  const live = useRef({ playing, audioMuted, sourceVolume, onStatus, onFrameInfo });
-  live.current = { playing, audioMuted, sourceVolume, onStatus, onFrameInfo };
+  const live = useRef({ playing, audioMuted, sourceVolume, syncProgress, onStatus, onFrameInfo });
+  live.current = { playing, audioMuted, sourceVolume, syncProgress, onStatus, onFrameInfo };
   /** The last load or error the element heard, and for which address. */
   const heard = useRef<{ src: string | null; ok: boolean } | null>(null);
   const failure = footage.kind === "upload" ? ui.untreatedUploadError : ui.untreatedSampleError;
@@ -192,12 +239,41 @@ const Untreated: React.FC<{
     let raf = 0;
     let asking = false;
     let lastInfoAt = 0;
+    let syncedInitial = false;
+    let waitingGestureUnmute = false;
+    const hasAudio = footage.kind === "upload" && Boolean(footage.upload?.audio);
+    const unlockGesture = () => {
+      waitingGestureUnmute = false;
+      document.removeEventListener("pointerdown", unlockGesture, true);
+      document.removeEventListener("keydown", unlockGesture, true);
+    };
+    const syncToMaster = (force = false) => {
+      const m = live.current.syncProgress?.();
+      if (m === null || m === undefined || !Number.isFinite(m) || v.readyState < 1) return false;
+      const clamped = Math.max(0, Math.min(1, m));
+      const target = t0 + clamped * Math.max(0, t1 - t0 - 0.02);
+      const drift = Math.abs(v.currentTime - target);
+      const tol = force ? 0.01 : live.current.playing ? 0.14 : 0.025;
+      if (!v.seeking && drift > tol) {
+        v.currentTime = target;
+      }
+      return true;
+    };
+    const onMetaSync = () => {
+      if (syncToMaster(true)) syncedInitial = true;
+    };
+    v.addEventListener("loadedmetadata", onMetaSync);
     const keep = () => {
       raf = requestAnimationFrame(keep);
       const vol = Math.max(0, Math.min(1, live.current.sourceVolume));
-      const wantMuted = live.current.audioMuted || vol <= 0.001;
+      const wantMuted = !hasAudio || live.current.audioMuted || vol <= 0.001 || waitingGestureUnmute;
       if (v.muted !== wantMuted) v.muted = wantMuted;
       if (Math.abs(v.volume - vol) > 0.005) v.volume = vol;
+      if (!syncedInitial && v.readyState >= 1) {
+        if (syncToMaster(true)) syncedInitial = true;
+      } else {
+        syncToMaster(false);
+      }
       if (v.readyState >= 1 && (v.ended || v.currentTime >= t1 || v.currentTime < t0 - 0.2)) v.currentTime = t0;
       const now = performance.now();
       if (live.current.onFrameInfo && v.readyState >= 1 && now - lastInfoAt >= 90) {
@@ -205,7 +281,7 @@ const Untreated: React.FC<{
         const span = Math.max(0.05, t1 - t0);
         const prog = Math.max(0, Math.min(1, (v.currentTime - t0) / span));
         const total = Math.max(1, Math.round(span * 30));
-        live.current.onFrameInfo({ progress: prog, frame: Math.round(prog * total), total, canSeek: true });
+        live.current.onFrameInfo({ progress: prog, frame: Math.round(prog * total), total, canSeek: true, time: prog * span, duration: span });
       }
       if (!live.current.playing) {
         if (!v.paused) v.pause();
@@ -215,20 +291,50 @@ const Untreated: React.FC<{
         asking = true;
         v.play().then(
           () => (asking = false),
-          () => window.setTimeout(() => (asking = false), 500),
+          () => {
+            if (!v.muted) {
+              waitingGestureUnmute = true;
+              v.muted = true;
+              document.addEventListener("pointerdown", unlockGesture, { capture: true, passive: true });
+              document.addEventListener("keydown", unlockGesture, { capture: true, passive: true });
+              v.play().then(
+                () => (asking = false),
+                () => window.setTimeout(() => (asking = false), 500),
+              );
+            } else {
+              window.setTimeout(() => (asking = false), 500);
+            }
+          },
         );
       }
     };
     raf = requestAnimationFrame(keep);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      v.removeEventListener("loadedmetadata", onMetaSync);
+      unlockGesture();
+    };
   }, [footage, isPhoto, moving]);
 
   useEffect(() => {
     if (moving || isPhoto) return;
     const n = Math.max(1, footage.count ?? 97);
+    const m0 = live.current.syncProgress?.();
+    if (m0 !== null && m0 !== undefined && Number.isFinite(m0)) {
+      const idx = Math.round(Math.max(0, Math.min(1, m0)) * Math.max(0, n - 1));
+      frameRef.current = idx;
+      setFrame(idx);
+    }
     live.current.onFrameInfo?.({ progress: n > 1 ? frameRef.current / (n - 1) : 0, frame: frameRef.current, total: n, canSeek: true });
     if (!playing) return;
     const id = window.setInterval(() => {
+      const m = live.current.syncProgress?.();
+      if (m !== null && m !== undefined && Number.isFinite(m)) {
+        const next = Math.round(Math.max(0, Math.min(1, m)) * Math.max(0, n - 1));
+        setFrame(next);
+        live.current.onFrameInfo?.({ progress: n > 1 ? next / (n - 1) : 0, frame: next, total: n, canSeek: true });
+        return;
+      }
       setFrame((f) => {
         const next = (f + 1) % n;
         live.current.onFrameInfo?.({ progress: n > 1 ? next / (n - 1) : 0, frame: next, total: n, canSeek: true });
@@ -252,7 +358,7 @@ const Untreated: React.FC<{
           const span = Math.max(0.05, t1 - t0);
           const prog = Math.max(0, Math.min(1, (v.currentTime - t0) / span));
           const total = Math.max(1, Math.round(span * 30));
-          live.current.onFrameInfo?.({ progress: prog, frame: Math.round(prog * total), total, canSeek: true });
+          live.current.onFrameInfo?.({ progress: prog, frame: Math.round(prog * total), total, canSeek: true, time: prog * span, duration: span });
         } else {
           const n = Math.max(1, footage.count ?? 97);
           setFrame((f) => {
@@ -270,8 +376,9 @@ const Untreated: React.FC<{
           const t0 = footage.kind === "upload" ? 0 : (footage.t0 ?? 0) + 0.05;
           const t1 = footage.kind === "upload" ? Math.max(0.05, (footage.upload?.duration ?? 1) - 0.05) : (footage.t1 ?? 1) - 0.1;
           v.currentTime = t0 + clamped * Math.max(0, t1 - t0 - 0.02);
-          const total = Math.max(1, Math.round((t1 - t0) * 30));
-          live.current.onFrameInfo?.({ progress: clamped, frame: Math.round(clamped * total), total, canSeek: true });
+          const span = Math.max(0.05, t1 - t0);
+          const total = Math.max(1, Math.round(span * 30));
+          live.current.onFrameInfo?.({ progress: clamped, frame: Math.round(clamped * total), total, canSeek: true, time: clamped * span, duration: span });
         } else {
           const n = Math.max(1, footage.count ?? 97);
           const next = Math.round(clamped * Math.max(0, n - 1));
@@ -527,9 +634,11 @@ export const Stage: React.FC<{
   const [footageSaid, footageReport] = useViewStatus(none, mount);
   const [frameInfo, setFrameInfo] = useState<FrameInfo>({ progress: 0, frame: 0, total: 1, canSeek: false });
   const [scrubbing, setScrubbing] = useState(false);
+  const [hoverFrac, setHoverFrac] = useState<number | null>(null);
   const [wiping, setWiping] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const rawCompareCtlRef = useRef<StageController | null>(null);
   const audioPopoverRef = useRef<HTMLDivElement>(null);
   const audioTriggerRef = useRef<HTMLButtonElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
@@ -766,7 +875,7 @@ export const Stage: React.FC<{
                   sourceVolume={audio.sourceVolume}
                   compare={activeCompare}
                   onStatus={engineReport}
-                  onFrameInfo={hasReel ? undefined : setFrameInfo}
+                  onFrameInfo={setFrameInfo}
                   controllerRef={engineCtlRef}
                 />
               ) : null}
@@ -780,7 +889,7 @@ export const Stage: React.FC<{
                   audioMuted={hasEngine ? true : audio.muted}
                   sourceVolume={audio.sourceVolume}
                   onStatus={reelReport}
-                  onFrameInfo={setFrameInfo}
+                  onFrameInfo={hasEngine ? undefined : setFrameInfo}
                   controllerRef={reelCtlRef}
                 />
               ) : null}
@@ -802,7 +911,19 @@ export const Stage: React.FC<{
                   data-compare-raw=""
                   style={{ clipPath: activeCompare.mode === "before" ? "none" : `inset(0 ${((1 - activeCompare.split) * 100).toFixed(2)}% 0 0)` }}
                 >
-                  <Untreated key={`raw:${mount}:${footage.id}`} footage={footage} playing={playing} audioMuted={true} onStatus={() => {}} />
+                  {hasEngine && under ? (
+                    <RawMirror under={under} getFrame={() => engineCtlRef.current?.rawFrame?.() ?? null} />
+                  ) : (
+                    <Untreated
+                      key={`raw:${mount}:${footage.id}`}
+                      footage={footage}
+                      playing={playing}
+                      audioMuted={true}
+                      syncProgress={() => reelCtlRef.current?.currentProgress?.() ?? null}
+                      onStatus={() => {}}
+                      controllerRef={rawCompareCtlRef}
+                    />
+                  )}
                 </div>
               ) : null}
             </div>
@@ -1101,7 +1222,10 @@ export const Stage: React.FC<{
                   data-step="-1"
                   aria-label={ui.prevFrameAria}
                   title={ui.prevFrameTitle}
-                  onClick={() => onStep(-1)}
+                  onClick={() => {
+                    onStep(-1);
+                    rawCompareCtlRef.current?.step?.(-1);
+                  }}
                 >
                   <StepIcon dir={-1} />
                 </button>
@@ -1111,7 +1235,10 @@ export const Stage: React.FC<{
                   data-step="1"
                   aria-label={ui.nextFrameAria}
                   title={ui.nextFrameTitle}
-                  onClick={() => onStep(1)}
+                  onClick={() => {
+                    onStep(1);
+                    rawCompareCtlRef.current?.step?.(1);
+                  }}
                 >
                   <StepIcon dir={1} />
                 </button>
@@ -1165,12 +1292,18 @@ export const Stage: React.FC<{
                 scrubDrag.current = e.pointerId;
                 setScrubbing(true);
                 const r = e.currentTarget.getBoundingClientRect();
-                onSeek(r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0);
+                const frac = r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+                setHoverFrac(frac);
+                onSeek(frac);
+                rawCompareCtlRef.current?.seek?.(frac);
               }}
               onPointerMove={(e) => {
-                if (scrubDrag.current !== e.pointerId) return;
                 const r = e.currentTarget.getBoundingClientRect();
-                onSeek(r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0);
+                const frac = r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+                setHoverFrac(frac);
+                if (scrubDrag.current !== e.pointerId) return;
+                onSeek(frac);
+                rawCompareCtlRef.current?.seek?.(frac);
               }}
               onPointerUp={(e) => {
                 if (scrubDrag.current !== e.pointerId) return;
@@ -1180,17 +1313,33 @@ export const Stage: React.FC<{
               onPointerCancel={() => {
                 scrubDrag.current = null;
                 setScrubbing(false);
+                setHoverFrac(null);
+              }}
+              onPointerLeave={() => {
+                if (scrubDrag.current === null) setHoverFrac(null);
               }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
                   e.preventDefault();
                   e.stopPropagation();
-                  onStep(e.key === "ArrowLeft" ? -1 : 1);
+                  const d = e.key === "ArrowLeft" ? -1 : 1;
+                  onStep(d);
+                  rawCompareCtlRef.current?.step?.(d);
                 }
               }}
             >
+              {(scrubbing || hoverFrac !== null) && frameInfo.duration && frameInfo.duration > 0 ? (
+                <span
+                  className="stage-scrubber-tip"
+                  aria-hidden="true"
+                  style={{ left: `${(Math.max(0.06, Math.min(0.94, scrubbing ? frameInfo.progress : (hoverFrac ?? frameInfo.progress))) * 100).toFixed(2)}%` }}
+                >
+                  {clock((scrubbing ? frameInfo.progress : (hoverFrac ?? frameInfo.progress)) * frameInfo.duration)} / {clock(frameInfo.duration).replace(/\.\d$/, "")}
+                </span>
+              ) : null}
               <span className="stage-scrubber-track" aria-hidden="true">
                 <span className="stage-scrubber-fill" style={{ width: `${(Math.max(0, Math.min(1, frameInfo.progress)) * 100).toFixed(2)}%` }} />
+                <span className="stage-scrubber-thumb" style={{ left: `${(Math.max(0, Math.min(1, frameInfo.progress)) * 100).toFixed(2)}%` }} />
               </span>
             </div>
           ) : null}

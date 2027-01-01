@@ -1155,11 +1155,11 @@ html.is-sliding * {
 }
 .stage.has-scrubber .stage-transport,
 .stage.has-scrubber .stage-corner {
-  bottom: 16px;
+  bottom: 26px;
 }
 .stage.has-scrubber .stage-error,
 .stage.has-scrubber .stage-notice {
-  bottom: 62px;
+  bottom: 72px;
 }
 .stage-step {
   width: 30px;
@@ -1484,35 +1484,71 @@ html.is-sliding * {
 }
 .stage-scrubber {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 6;
-  height: 12px;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  z-index: 8;
+  height: 20px;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   cursor: pointer;
   touch-action: none;
 }
 .stage-scrubber-track {
   position: relative;
   width: 100%;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.14);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
   transition: height 0.14s ease, background-color var(--ease);
 }
 .stage-scrubber:hover .stage-scrubber-track,
 .stage-scrubber.is-dragging .stage-scrubber-track,
 .stage-scrubber:focus-visible .stage-scrubber-track {
   height: 6px;
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.3);
 }
 .stage-scrubber-fill {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
+  border-radius: 999px;
   background: var(--light);
+}
+.stage-scrubber-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0.72;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+  pointer-events: none;
+}
+.stage-scrubber:hover .stage-scrubber-thumb,
+.stage-scrubber.is-dragging .stage-scrubber-thumb,
+.stage-scrubber:focus-visible .stage-scrubber-thumb {
+  transform: translate(-50%, -50%) scale(1.1);
+  opacity: 1;
+}
+.stage-scrubber-tip {
+  position: absolute;
+  bottom: 22px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(18, 18, 18, 0.9);
+  border: 1px solid var(--hairline);
+  color: var(--text);
+  font-size: 10px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .stage-corner {
   position: absolute;
