@@ -6,9 +6,6 @@
 
 **在线体验：[observer-l.github.io/vhs-studio](https://observer-l.github.io/vhs-studio/)**。支持上传本地视频与静态照片（JPG/PNG/WebP）、原片/效果实时分屏对比、10 套内置精选预设与自定义预设管理、一键保存高清静帧 PNG/JPG 以及本地 MP4 导出。全流程纯本地浏览器渲染，素材不会上传到任何服务器。
 
-- **作者**：[@Observer-L](https://github.com/Observer-L)
-- **项目来源与灵感致谢**：本项目基于 [@dmitrykurash](https://x.com/dmitrykurash) 的开源项目 [vhs-productions](https://github.com/dmitrykurash/vhs-productions) 进行深度改造与优化，并借鉴了 [Iris (iris.crisalida.pictures)](https://iris.crisalida.pictures/) 的交互工作流与胶片调色灵感。
-
 ![编辑器界面：左侧为已应用的滤镜图层栈、精选与自定义预设面板与全部 73 款滤镜库，中间为实时预览画面，右侧为示例素材与当前滤镜参数控制](docs/images/editor.jpg)
 
 ## 本分支新增与优化
@@ -34,10 +31,6 @@
   - 自定义预设支持本地 `localStorage` 持久化（含图层隐藏状态）、原地覆盖、两步内联防误删及 **JSON 导入导出**。
 - **多语言完整支持（中 / 英 / 日 / 韩）**：
   - 顶栏支持 **简体中文、English、日本語、한국어** 实时切换，完整覆盖全部 73 款滤镜、精选预设、参数与界面文案，支持多语言关键词搜索。
-- **GitHub Pages 自动化部署与静态托管兼容优化**：
-  - 新增 GitHub Actions 工作流（[`.github/workflows/pages.yml`](.github/workflows/pages.yml)），推送至 `main` 自动执行 `npm run typecheck`、构建并发布至 GitHub Pages，并通过缓存 `app/.media` 显著加速二次构建。
-  - 将构建产物中的图标与静态资源改为相对路径并支持 `SITE_URL` 环境变量，原生适配项目子路径（`/vhs-studio/`）部署，不覆盖同账号其他 Pages 站点。
-  - 优化 `app/media.mjs`，确保胶片颗粒贴图（`grain-1~4.png`）输出真实 PNG 编码，避免严格按扩展名返回 MIME 类型的静态托管出现解码问题，并自动生成 `.nojekyll`。
 - **长时运行性能与显存深度优化**：
   - **WebGL 惰性显存与纹理复用**：按需延迟编译/分配 `pickup`、`focus`、`warp`、`room`、`bloom` 等重型 HDR 浮点缓冲；静态空白矢量层跳过重复上传，同尺寸视频/图片帧改用 `texSubImage2D` 复用且跳过重复帧；无景深/转场时跳过全尺寸浮点 Mipmap，辉光为 0 时跳过 13 级 Bloom 通道，并修复显存对象追踪表清理。
   - **主线程零空转与资源自动回收**：暂停播放或切换后台标签页时彻底停掉 `requestAnimationFrame` 与 Remotion `<Player>`；以单次 RAF 检查替代 2ms `setTimeout` Fence 轮询；收紧闲置素材缓存并增加 30 秒自动回收，卸载 Remotion 叠层即刻释放离屏 2D Canvas。
@@ -153,4 +146,5 @@ npm run check:engine   # 在无头 Chrome 中检查引擎 WebGL 调用
 
 - 作者：**[@Observer-L](https://github.com/Observer-L)** · 个人主页：[observer-l.github.io](https://observer-l.github.io)。
 - 本项目基于 [@dmitrykurash](https://x.com/dmitrykurash) 的开源项目 [vhs-productions](https://github.com/dmitrykurash/vhs-productions) 改造优化，并借鉴了 [Iris](https://iris.crisalida.pictures/)（`https://iris.crisalida.pictures/`）的交互体验与胶片调色灵感。
-- 协议：[MIT](LICENSE)（原代码版权归 Dmitry Kurash © 2026，第三方资源与组件授权说明见 [CREDITS.md](CREDITS.md)）。
+- 协议：[MIT](LICENSE)
+- 第三方资源与组件授权说明：[CREDITS.md](CREDITS.md)
