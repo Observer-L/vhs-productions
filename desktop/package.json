@@ -1,0 +1,79 @@
+{
+  "name": "vhs-studio-desktop",
+  "version": "1.0.0",
+  "description": "VHS Studio Electron desktop client with built-in local MCP control bridge",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "author": "Observer-L (https://github.com/Observer-L)",
+  "license": "MIT",
+  "scripts": {
+    "build:web": "node build-web.mjs",
+    "dev": "electron .",
+    "pack": "electron-builder --dir",
+    "dist:mac": "electron-builder --mac dmg zip",
+    "dist:win": "electron-builder --win nsis portable",
+    "mcp": "node mcp-server.mjs"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "io.github.observerl.vhsstudio",
+    "productName": "VHS Studio",
+    "copyright": "Copyright © 2026 Observer-L (adapted from @dmitrykurash/vhs-productions)",
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "mcp-server.mjs",
+      "web-dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "mcp-server.mjs",
+        "to": "mcp-server.mjs"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["arm64", "x64"]
+        }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "VHS Studio"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

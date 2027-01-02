@@ -26,6 +26,9 @@
   - **一键静音 / 开启预览原声（`M` 键）**：默认开启预览声音，上传有声视频即刻同步出声（支持独立音量调节与一键静音，覆盖 WebGL / Remotion / 原片三种模式，遇浏览器自动播放策略限制会自动平滑解锁）。
   - **5 种纯前端 Web Audio 合成复古环境音**：内置 **📼 VHS 磁带底噪**、**📺 CRT 显像管嗡鸣**、**🎞️ Super 8 放映机**、**🌧️ 黑胶 · 深夜雨**、**📹 DV 便携机** 五种无缝循环立体声环境音，零外部音频资源加载。
   - **本地配乐导入与离线多轨混流导出**：支持导入本地 `MP3 / WAV / M4A / OGG / FLAC` 配乐同步预览；导出视频时通过 `OfflineAudioContext` + 软限幅器将原声、磁带环境音与本地配乐多轨混音自动封装进 MP4/WebM。
+- **Electron 桌面客户端 + MCP Agent 操控（15 个工具）**：
+  - 提供独立隔离的 `desktop/` Electron 桌面端（内置 `127.0.0.1` Range 静态服务与安全本地 RPC 桥，支持打包 macOS `.dmg` / Windows `.exe` 及 GitHub Actions 自动发包）。
+  - 内置零依赖标准 `stdio` MCP Server（[`desktop/mcp-server.mjs`](desktop/mcp-server.mjs)），支持 Antigravity、Claude Desktop、Cursor 等 AI Agent 实时操控运行中的软件：搜索滤镜、套预设、调参数、直接加载磁盘视频/照片/`.cube`/配乐、切环境音、截高清图查看调色效果并直接导出视频（详见 [docs/desktop-mcp.md](docs/desktop-mcp.md)）。
 - **10 套内置精选预设 + 自定义预设管理**：
   - 预设面板提供 **「精选（10 套）」** 与 **「我的」** 双栏切换，一键套用 *1994 家用 VHS*、*柯达 2383 黑柔红晕*、*赛博霓虹 CRT*、*王家卫港风霓虹*、*岩井俊二逆光柔雾*、*千禧 DV 纪实手持* 等 10 套电影胶片/VHS 配方。
   - 自定义预设支持本地 `localStorage` 持久化（含图层隐藏状态）、原地覆盖、两步内联防误删及 **JSON 导入导出**。

@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 // @ts-expect-error -- @types/react-dom is not installed; createRoot is used as React 19 documents it
 import { createRoot } from "react-dom/client";
 import { getCustomLut, parseCubeLut, setCustomLut, subscribeCustomLut } from "../../engine/machina/gl/lut";
-import { LiveAudioController, looksLikeAudio, probeAudioFile } from "./audio";
+import { AMBIENCE_IDS, LiveAudioController, looksLikeAudio, probeAudioFile } from "./audio";
+import { attachVhsBridge } from "./bridge";
 import * as engineSide from "./engine";
 import { FOOTAGE, footageById } from "./footage";
 import { I18nProvider, LANGS, useI18n, type I18n, type Lang } from "./i18n";
@@ -28,13 +29,13 @@ import { BarButton, cls, Dropdown, ParamRow, Slider, Switch, keyboardFocus } fro
 import { ExportPanel, ExportRunning, lengthOf as footageLengthOf, useExport } from "./shell/exporter";
 import { FootagePicker } from "./shell/footage";
 import { EffectList } from "./shell/list";
-import { PHONE, TOUCH, useMedia } from "./shell/media";
+import { loadExport, PHONE, TOUCH, useMedia } from "./shell/media";
 import { LayersPanel, ROW_TYPE, type Drag } from "./shell/layers";
 import { PresetsPanel } from "./shell/presets";
 import { Stage, type ViewMode } from "./shell/stage";
 import { DropOverlay, useUpload, type Said } from "./shell/upload";
 import * as S from "./stack";
-import { GROUPS, type AmbienceId, type CompareState, type EffectMeta, type ExportAudioMix, type FootageDef, type Layer, type MusicTrack, type Params, type Side, type StageController } from "./types";
+import { EXPORT_MAX_SECONDS, EXPORT_SIZES, FPS_OUT, GROUPS, type AmbienceId, type CompareState, type EffectMeta, type ExportAudioMix, type ExportProgress, type FootageDef, type Layer, type MusicTrack, type Params, type Side, type StageController } from "./types";
 import "./style.css";
 
 /**
@@ -346,7 +347,8 @@ const App: React.FC = () => {
   };
 
   const exp = useExport({ sides: SIDES, say });
-  const running = exp.state.phase === "running";
+  const [bridgeExport, setBridgeExport] = useState<{ progress: ExportProgress; ctl: AbortController } | null>(null);
+  const running = exp.state.phase === "running" || Boolean(bridgeExport);
 
   useEffect(() => {
     const sync = () => {
@@ -877,68 +879,76 @@ const App: React.FC = () => {
         ? footage.aspect
         : 16 / 9;
 
+  const renderStillFrame = useCallback(
+    async (format: "png" | "jpeg" = "png"): Promise<{ blob: Blob; width: number; height: number; mime: string }> => {
+      let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+      if (!reelLayers.length) {
+        canvas = engineLayers.length ? engineCtlRef.current?.snapshot?.() ?? null : untreatedCtlRef.current?.snapshot?.() ?? null;
+      } else if (SIDES.reel.offline) {
+        const underSnap = engineLayers.length ? engineCtlRef.current?.snapshot?.() ?? null : null;
+        let pic: HTMLCanvasElement | HTMLImageElement | null = underSnap;
+        if (!pic) {
+          const stageEl = document.querySelector<HTMLElement>("[data-reel-view]");
+          const v = stageEl?.querySelector("video");
+          const img = stageEl?.querySelector("img");
+          if (v && v.readyState >= 2 && v.videoWidth > 0) {
+            const c = document.createElement("canvas");
+            c.width = v.videoWidth;
+            c.height = v.videoHeight;
+            c.getContext("2d")!.drawImage(v, 0, 0);
+            pic = c;
+          } else if (img && img.complete && img.naturalWidth > 0) {
+            const c = document.createElement("canvas");
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            c.getContext("2d")!.drawImage(img, 0, 0);
+            pic = c;
+          }
+        }
+        const dim = S.exportSize(S.qualityLong(quality), aspect);
+        if (!pic) {
+          const blank = document.createElement("canvas");
+          blank.width = dim.width;
+          blank.height = dim.height;
+          pic = blank;
+        }
+        const off = await SIDES.reel.offline({
+          layers: reelLayers,
+          footage,
+          width: dim.width,
+          height: dim.height,
+          frames: 1,
+          from: 0,
+          under: engineLayers.length > 0,
+          footageAt: async () => pic!,
+        });
+        try {
+          const frameIdx = reelCtlRef.current?.currentFrame?.() ?? 0;
+          const rendered = await off.frame(frameIdx, pic, null);
+          const copy = document.createElement("canvas");
+          copy.width = rendered.width;
+          copy.height = rendered.height;
+          copy.getContext("2d")!.drawImage(rendered as CanvasImageSource, 0, 0);
+          canvas = copy;
+        } finally {
+          off.dispose();
+        }
+      }
+      if (!canvas || !(canvas instanceof HTMLCanvasElement)) throw new Error("No frame available.");
+      const mime = format === "jpeg" ? "image/jpeg" : "image/png";
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.94));
+      if (!blob) throw new Error("Could not encode image.");
+      return { blob, width: canvas.width, height: canvas.height, mime };
+    },
+    [aspect, engineLayers.length, footage, quality, reelLayers],
+  );
+
   const captureStill = useCallback(
     async (format: "png" | "jpeg" = "png") => {
       if (capturing || running) return;
       setCapturing(true);
       try {
-        let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
-        if (!reelLayers.length) {
-          canvas = engineLayers.length ? engineCtlRef.current?.snapshot?.() ?? null : untreatedCtlRef.current?.snapshot?.() ?? null;
-        } else if (SIDES.reel.offline) {
-          const underSnap = engineLayers.length ? engineCtlRef.current?.snapshot?.() ?? null : null;
-          let pic: HTMLCanvasElement | HTMLImageElement | null = underSnap;
-          if (!pic) {
-            const stageEl = document.querySelector<HTMLElement>("[data-reel-view]");
-            const v = stageEl?.querySelector("video");
-            const img = stageEl?.querySelector("img");
-            if (v && v.readyState >= 2 && v.videoWidth > 0) {
-              const c = document.createElement("canvas");
-              c.width = v.videoWidth;
-              c.height = v.videoHeight;
-              c.getContext("2d")!.drawImage(v, 0, 0);
-              pic = c;
-            } else if (img && img.complete && img.naturalWidth > 0) {
-              const c = document.createElement("canvas");
-              c.width = img.naturalWidth;
-              c.height = img.naturalHeight;
-              c.getContext("2d")!.drawImage(img, 0, 0);
-              pic = c;
-            }
-          }
-          const dim = S.exportSize(S.qualityLong(quality), aspect);
-          if (!pic) {
-            const blank = document.createElement("canvas");
-            blank.width = dim.width;
-            blank.height = dim.height;
-            pic = blank;
-          }
-          const off = await SIDES.reel.offline({
-            layers: reelLayers,
-            footage,
-            width: dim.width,
-            height: dim.height,
-            frames: 1,
-            from: 0,
-            under: engineLayers.length > 0,
-            footageAt: async () => pic!,
-          });
-          try {
-            const frameIdx = reelCtlRef.current?.currentFrame?.() ?? 0;
-            const rendered = await off.frame(frameIdx, pic, null);
-            const copy = document.createElement("canvas");
-            copy.width = rendered.width;
-            copy.height = rendered.height;
-            copy.getContext("2d")!.drawImage(rendered as CanvasImageSource, 0, 0);
-            canvas = copy;
-          } finally {
-            off.dispose();
-          }
-        }
-        if (!canvas || !(canvas instanceof HTMLCanvasElement)) throw new Error("No frame available.");
-        const mime = format === "jpeg" ? "image/jpeg" : "image/png";
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.94));
-        if (!blob) throw new Error("Could not encode image.");
+        const { blob } = await renderStillFrame(format);
         const name = stillFilename(format);
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -955,7 +965,7 @@ const App: React.FC = () => {
         setCapturing(false);
       }
     },
-    [aspect, capturing, engineLayers.length, footage, quality, reelLayers, running, say],
+    [capturing, renderStillFrame, running, say],
   );
 
   const fromDrop = useCallback((e: React.DragEvent) => {
@@ -1121,6 +1131,591 @@ const App: React.FC = () => {
     [footage.upload?.audio, sourceVolume, ambience, ambienceVolume, music?.file, musicVolume],
   );
 
+  // Live desktop & MCP control bridge: exposes safe structured operations over `window.__vhsBridge` and Electron IPC.
+  const bridgeRef = useRef<{
+    footage: FootageDef;
+    engineLayers: Layer[];
+    reelLayers: Layer[];
+    aspect: number;
+    playing: boolean;
+    compare: CompareState;
+    view: ViewMode;
+    quality: S.QualityId | "custom";
+    lang: Lang;
+    audioMuted: boolean;
+    sourceVolume: number;
+    ambience: AmbienceId;
+    ambienceVolume: number;
+    music: MusicTrack | null;
+    musicVolume: number;
+    exportAudioMix: ExportAudioMix;
+    customLutInfo: ReturnType<typeof getCustomLut>;
+    running: boolean;
+    renderStillFrame: (format?: "png" | "jpeg") => Promise<{ blob: Blob; width: number; height: number; mime: string }>;
+    actions: {
+      add: (id: string, at?: number) => void;
+      removeLayer: (id: string) => void;
+      selectLayer: (id: string) => void;
+      moveLayer: (id: string, at: number) => void;
+      toggleMuteLayer: (id: string) => void;
+      clear: () => void;
+      reset: () => void;
+      setParam: (id: string, key: string, v: Params[string]) => void;
+      setFootage: (fid: string) => void;
+      applyPreset: (p: SavedPreset) => void;
+      applyCurated: (p: CuratedPreset) => void;
+      savePresetNew: (name: string) => boolean;
+      removePreset: (p: SavedPreset) => void;
+      selectAmbience: (id: AmbienceId) => void;
+      pickMusicFile: (f: File) => Promise<void>;
+      removeMusic: () => void;
+      loadCubeFile: (f: File) => void;
+      stepFrame: (d: -1 | 1) => void;
+      seekFrame: (frac: number) => void;
+      setLang: (l: Lang) => void;
+      chooseView: (v: ViewMode) => void;
+      undo: () => void;
+      redo: () => void;
+      land: typeof land;
+      commit: typeof commit;
+      recordHistory: typeof recordHistory;
+    };
+  } | null>(null);
+  bridgeRef.current = {
+    footage,
+    engineLayers,
+    reelLayers,
+    aspect,
+    playing,
+    compare,
+    view,
+    quality,
+    lang,
+    audioMuted,
+    sourceVolume,
+    ambience,
+    ambienceVolume,
+    music,
+    musicVolume,
+    exportAudioMix,
+    customLutInfo,
+    running,
+    renderStillFrame,
+    actions: {
+      add,
+      removeLayer,
+      selectLayer,
+      moveLayer,
+      toggleMuteLayer,
+      clear,
+      reset,
+      setParam,
+      setFootage,
+      applyPreset,
+      applyCurated,
+      savePresetNew,
+      removePreset,
+      selectAmbience,
+      pickMusicFile,
+      removeMusic,
+      loadCubeFile,
+      stepFrame,
+      seekFrame,
+      setLang,
+      chooseView,
+      undo,
+      redo,
+      land,
+      commit,
+      recordHistory,
+    },
+  };
+
+  useEffect(() => {
+    const bytesToBase64 = (bytes: Uint8Array) => {
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    };
+    const nextFrames = (n = 2) =>
+      new Promise<void>((resolve) => {
+        const step = (k: number) => (k <= 0 ? resolve() : requestAnimationFrame(() => step(k - 1)));
+        step(n);
+      });
+    const makeState = () => {
+      const b = bridgeRef.current!;
+      const c = cur.current;
+      const dis = new Set(disabledRef.current);
+      const layers = c.ids.map((id) => {
+        const e = CAT.byId.get(id);
+        return {
+          id,
+          name: e ? i18nRef.current.filterName(e.id, e.name) : id,
+          englishName: e?.name ?? id,
+          kind: e?.renderer === "engine" ? "shader" : "browser",
+          muted: dis.has(id),
+          params: e ? S.settingsOf(e, c.params[id]) : c.params[id] ?? {},
+        };
+      });
+      const progress = engineCtlRef.current?.currentProgress?.() ?? reelCtlRef.current?.currentProgress?.() ?? untreatedCtlRef.current?.currentProgress?.() ?? null;
+      return {
+        hash: S.writeAddress(CAT, c),
+        selected: c.selected,
+        layers,
+        footage: {
+          id: b.footage.id,
+          label: b.footage.label,
+          kind: b.footage.kind,
+          aspect: Number(b.aspect.toFixed(4)),
+          duration: footageLengthOf(b.footage),
+          upload: b.footage.upload
+            ? {
+                name: b.footage.upload.file.name,
+                media: b.footage.upload.media ?? "video",
+                width: b.footage.upload.width,
+                height: b.footage.upload.height,
+                duration: b.footage.upload.duration,
+                audio: b.footage.upload.audio,
+              }
+            : null,
+        },
+        playback: {
+          playing: b.playing,
+          progress,
+          compare: b.compare,
+          view: b.view,
+          quality: b.quality,
+          lang: b.lang,
+        },
+        audio: {
+          muted: b.audioMuted,
+          sourceVolume: b.sourceVolume,
+          hasSourceAudio: Boolean(b.footage.upload?.audio),
+          ambience: b.ambience,
+          ambienceVolume: b.ambienceVolume,
+          music: b.music ? { name: b.music.name, duration: b.music.duration } : null,
+          musicVolume: b.musicVolume,
+        },
+        customLut: b.customLutInfo ? { title: b.customLutInfo.title, size: b.customLutInfo.size } : null,
+        presetsCount: { curated: CURATED_PRESETS.length, saved: presetsRef.current.length },
+      };
+    };
+
+    return attachVhsBridge(async (method, params) => {
+      const b = bridgeRef.current;
+      if (!b) throw new Error("VHS Studio UI is not mounted.");
+      const act = b.actions;
+
+      if (method === "get_state") return makeState();
+
+      if (method === "list_filters") {
+        const group = typeof params.group === "string" ? params.group.trim().toUpperCase() : "";
+        const kind = typeof params.kind === "string" ? params.kind.trim().toLowerCase() : "";
+        const query = typeof params.query === "string" ? params.query.trim().toLowerCase() : "";
+        const includeParams = params.includeParams !== false;
+        const curI18n = i18nRef.current;
+        const items = EFFECTS.filter((e) => {
+          if (group && e.id[0] !== group) return false;
+          if (kind === "shader" && e.renderer !== "engine") return false;
+          if (kind === "browser" && e.renderer !== "reel") return false;
+          if (query) {
+            const hay = `${e.id} ${e.name} ${e.group} ${e.about} ${curI18n.filterName(e.id, e.name)} ${curI18n.filterAbout(e.id, e.about)}`.toLowerCase();
+            if (!hay.includes(query)) return false;
+          }
+          return true;
+        }).map((e) => ({
+          id: e.id,
+          name: curI18n.filterName(e.id, e.name),
+          englishName: e.name,
+          group: e.id[0],
+          kind: e.renderer === "engine" ? "shader" : "browser",
+          about: curI18n.filterAbout(e.id, e.about),
+          ...(includeParams ? { params: e.params } : {}),
+        }));
+        return { total: items.length, filters: items };
+      }
+
+      if (method === "list_presets") {
+        return {
+          curated: CURATED_PRESETS.map((p) => ({
+            id: p.id,
+            name: p.names[b.lang] ?? p.names.en,
+            names: p.names,
+            note: p.notes[b.lang] ?? p.notes.en,
+            ids: p.ids,
+            params: p.params,
+          })),
+          saved: presetsRef.current.map((p) => ({
+            id: p.id,
+            name: p.name,
+            ids: p.ids,
+            params: p.params,
+            disabled: p.disabled ?? [],
+          })),
+        };
+      }
+
+      if (method === "apply_preset") {
+        const key = String(params.id ?? params.name ?? "").trim();
+        if (!key) throw new Error("Provide preset `id` or `name`.");
+        const low = key.toLowerCase();
+        const curated = CURATED_PRESETS.find((p) => p.id.toLowerCase() === low || Object.values(p.names).some((n) => n.toLowerCase() === low));
+        if (curated) {
+          act.applyCurated(curated);
+          await nextFrames(2);
+          return makeState();
+        }
+        const saved = presetsRef.current.find((p) => p.id.toLowerCase() === low || p.name.toLowerCase() === low);
+        if (saved) {
+          act.applyPreset(saved);
+          await nextFrames(2);
+          return makeState();
+        }
+        throw new Error(`Preset not found: "${key}". Call list_presets to inspect available presets.`);
+      }
+
+      if (method === "set_stack") {
+        const rawIds = Array.isArray(params.ids) ? params.ids.map((x) => String(x).trim().toUpperCase()).filter(Boolean) : [];
+        let ids: string[] = [];
+        const notes: string[] = [];
+        for (const id of rawIds) {
+          const r = S.insert(CAT, ids, id);
+          if (r.why) notes.push(i18nRef.current.explainWhy(CAT, r.why, r.ids));
+          if (r.at >= 0) ids = r.ids;
+        }
+        const c = cur.current;
+        const nextParams: Record<string, Params> = { ...c.params };
+        if (params.params && typeof params.params === "object") {
+          for (const [rawId, vals] of Object.entries(params.params as Record<string, unknown>)) {
+            const id = rawId.toUpperCase();
+            const e = CAT.byId.get(id);
+            if (!e || !vals || typeof vals !== "object") continue;
+            nextParams[id] = { ...S.settingsOf(e, nextParams[id]), ...(vals as Params) };
+          }
+        }
+        const nextDisabled = Array.isArray(params.disabled)
+          ? params.disabled.map((x) => String(x).trim().toUpperCase()).filter((id) => ids.includes(id))
+          : [];
+        const selRaw = typeof params.selected === "string" ? params.selected.trim().toUpperCase() : "";
+        const selected = selRaw && ids.includes(selRaw) ? selRaw : ids[ids.length - 1] ?? null;
+        if (typeof params.footage === "string" && CAT.footageById.has(params.footage)) {
+          choose(params.footage);
+        }
+        act.recordHistory();
+        act.land({ ...c, ids, selected, params: nextParams }, notes, true, nextDisabled);
+        await nextFrames(2);
+        return { ...makeState(), notes };
+      }
+
+      if (method === "edit_layer") {
+        const action = String(params.action ?? "").trim().toLowerCase();
+        const id = typeof params.id === "string" ? params.id.trim().toUpperCase() : "";
+        if (action === "clear") {
+          act.clear();
+        } else if (action === "reset") {
+          act.reset();
+        } else if (action === "add") {
+          if (!id || !CAT.byId.has(id)) throw new Error(`Unknown filter id: "${id}".`);
+          act.add(id, typeof params.at === "number" ? params.at : undefined);
+        } else if (action === "remove") {
+          if (!id) throw new Error("Provide filter `id` to remove.");
+          act.removeLayer(id);
+        } else if (action === "select") {
+          if (!id || !cur.current.ids.includes(id)) throw new Error(`Filter "${id}" is not in the current stack.`);
+          act.selectLayer(id);
+        } else if (action === "move") {
+          if (!id || typeof params.at !== "number") throw new Error("Provide `id` and numeric `at` index.");
+          act.moveLayer(id, params.at);
+        } else if (action === "toggle_mute") {
+          if (!id) throw new Error("Provide filter `id`.");
+          act.toggleMuteLayer(id);
+        } else if (action === "mute" || action === "unmute") {
+          if (!id || !cur.current.ids.includes(id)) throw new Error(`Filter "${id}" is not in the current stack.`);
+          const muted = disabledRef.current.includes(id);
+          if ((action === "mute" && !muted) || (action === "unmute" && muted)) act.toggleMuteLayer(id);
+        } else {
+          throw new Error(`Unsupported edit_layer action: "${action}".`);
+        }
+        await nextFrames(2);
+        return makeState();
+      }
+
+      if (method === "set_param") {
+        const id = String(params.id ?? "").trim().toUpperCase();
+        const e = CAT.byId.get(id);
+        if (!e) throw new Error(`Unknown filter id: "${id}".`);
+        if (!cur.current.ids.includes(id)) {
+          if (params.addIfMissing === false) throw new Error(`Filter "${id}" is not in the current stack.`);
+          act.add(id);
+        }
+        const updates: Record<string, Params[string]> = {};
+        if (typeof params.key === "string" && params.key) {
+          updates[params.key] = params.value as Params[string];
+        }
+        if (params.values && typeof params.values === "object") {
+          Object.assign(updates, params.values as Record<string, Params[string]>);
+        }
+        const keys = Object.keys(updates);
+        if (!keys.length) throw new Error("Provide `key` + `value` or `values` object.");
+        for (const k of keys) {
+          const def = e.params.find((p) => p.key === k);
+          if (!def) throw new Error(`Filter ${id} has no parameter "${k}". Valid keys: ${e.params.map((p) => p.key).join(", ") || "none"}`);
+          let v = updates[k];
+          if (def.type === "range") {
+            const n = Number(v);
+            if (!Number.isFinite(n)) throw new Error(`Parameter ${id}.${k} expects a number.`);
+            v = Math.max(def.min, Math.min(def.max, n));
+          } else if (def.type === "toggle") {
+            v = Boolean(v);
+          } else if (def.type === "select") {
+            const sv = String(v);
+            if (!def.options.some((o) => o.value === sv)) {
+              throw new Error(`Invalid option "${sv}" for ${id}.${k}. Choices: ${def.options.map((o) => o.value).join(", ")}`);
+            }
+            v = sv;
+          }
+          act.setParam(id, k, v);
+        }
+        await nextFrames(2);
+        return makeState();
+      }
+
+      if (method === "set_footage") {
+        if (params.removeUpload) {
+          upRef.current.remove();
+          await nextFrames(2);
+          return makeState();
+        }
+        if (typeof params.filePath === "string" && params.filePath.trim()) {
+          const host = window.vhsDesktop;
+          if (!host) throw new Error("Loading local file paths requires the VHS Studio desktop app.");
+          const loaded = await host.readLocalFile(params.filePath.trim());
+          const copy = new Uint8Array(loaded.bytes.byteLength);
+          copy.set(loaded.bytes);
+          const file = new File([copy.buffer], loaded.name, { type: loaded.mime });
+          await upRef.current.take([file]);
+          await nextFrames(3);
+          return makeState();
+        }
+        const fid = String(params.id ?? "").trim();
+        if (!fid || !CAT.footageById.has(fid)) {
+          throw new Error(`Unknown footage id: "${fid}". Available: ${CAT.footage.map((f) => f.id).join(", ")}`);
+        }
+        act.setFootage(fid);
+        await nextFrames(2);
+        return makeState();
+      }
+
+      if (method === "load_lut") {
+        if (params.clear) {
+          setCustomLut(null);
+          if (cur.current.ids.includes("B19") && String(cur.current.params.B19?.lut) === "custom") {
+            act.setParam("B19", "lut", "kodak2383");
+          }
+          await nextFrames(2);
+          return makeState();
+        }
+        const filePath = String(params.filePath ?? "").trim();
+        if (!filePath) throw new Error("Provide `.cube` `filePath` or `clear: true`.");
+        const host = window.vhsDesktop;
+        if (!host) throw new Error("Loading local .cube files by path requires the VHS Studio desktop app.");
+        const loaded = await host.readLocalFile(filePath);
+        const text = new TextDecoder().decode(loaded.bytes);
+        const parsed = parseCubeLut(text, loaded.name);
+        if ("error" in parsed) throw new Error(parsed.error);
+        setCustomLut(parsed.lut);
+        if (!cur.current.ids.includes("B19")) act.add("B19");
+        act.setParam("B19", "lut", "custom");
+        if (typeof params.strength === "number") {
+          act.setParam("B19", "strength", Math.max(0, Math.min(1, params.strength)));
+        }
+        await nextFrames(2);
+        return makeState();
+      }
+
+      if (method === "set_audio") {
+        if (typeof params.muted === "boolean") {
+          setAudioMuted(params.muted);
+          if (!params.muted) audioCtlRef.current?.unlock();
+        }
+        if (typeof params.sourceVolume === "number") {
+          setSourceVolume(Math.max(0, Math.min(1, params.sourceVolume)));
+        }
+        if (typeof params.ambience === "string") {
+          const amb = params.ambience.trim() as AmbienceId;
+          if (!AMBIENCE_IDS.includes(amb)) {
+            throw new Error(`Unknown ambience "${amb}". Valid: ${AMBIENCE_IDS.join(", ")}`);
+          }
+          act.selectAmbience(amb);
+        }
+        if (typeof params.ambienceVolume === "number") {
+          setAmbienceVolume(Math.max(0, Math.min(1, params.ambienceVolume)));
+        }
+        if (typeof params.musicVolume === "number") {
+          setMusicVolume(Math.max(0, Math.min(1, params.musicVolume)));
+        }
+        if (params.removeMusic) {
+          act.removeMusic();
+        }
+        if (typeof params.musicPath === "string" && params.musicPath.trim()) {
+          const host = window.vhsDesktop;
+          if (!host) throw new Error("Loading local music files by path requires the VHS Studio desktop app.");
+          const loaded = await host.readLocalFile(params.musicPath.trim());
+          const copy = new Uint8Array(loaded.bytes.byteLength);
+          copy.set(loaded.bytes);
+          const file = new File([copy.buffer], loaded.name, { type: loaded.mime });
+          await act.pickMusicFile(file);
+        }
+        await nextFrames(2);
+        return makeState();
+      }
+
+      if (method === "playback") {
+        if (params.undo) act.undo();
+        if (params.redo) act.redo();
+        if (typeof params.playing === "boolean") setPlaying(params.playing);
+        if (typeof params.seek === "number") act.seekFrame(Math.max(0, Math.min(1, params.seek)));
+        if (typeof params.step === "number" && params.step !== 0) {
+          const dir: -1 | 1 = params.step > 0 ? 1 : -1;
+          const count = Math.min(60, Math.abs(Math.round(params.step)));
+          for (let i = 0; i < count; i++) act.stepFrame(dir);
+        }
+        if (typeof params.compareMode === "string" || typeof params.compareSplit === "number") {
+          setCompare((prev) => ({
+            mode: params.compareMode === "off" || params.compareMode === "wipe" || params.compareMode === "before" ? params.compareMode : prev.mode,
+            split: typeof params.compareSplit === "number" ? Math.max(0.02, Math.min(0.98, params.compareSplit)) : prev.split,
+          }));
+        }
+        if (params.view === "fit" || params.view === "fill") act.chooseView(params.view);
+        if (params.quality === "fast" || params.quality === "standard" || params.quality === "sharp") {
+          setQuality(applyQuality(params.quality));
+        }
+        if (params.lang === "zh" || params.lang === "en" || params.lang === "ja" || params.lang === "ko") {
+          act.setLang(params.lang);
+        }
+        await nextFrames(3);
+        return makeState();
+      }
+
+      if (method === "save_preset") {
+        const name = String(params.name ?? "").trim();
+        if (!name) throw new Error("Provide preset `name`.");
+        const ok = act.savePresetNew(name);
+        if (!ok) throw new Error("Cannot save preset: no filters in stack.");
+        await nextFrames(1);
+        return makeState();
+      }
+
+      if (method === "capture_image") {
+        const kind = params.kind === "window" ? "window" : "frame";
+        const format = params.format === "jpeg" || params.format === "jpg" ? "jpeg" : "png";
+        const outputPath = typeof params.outputPath === "string" && params.outputPath.trim() ? params.outputPath.trim() : undefined;
+        const includeImage = params.includeImage !== false;
+        if (kind === "window") {
+          const host = window.vhsDesktop;
+          if (!host) throw new Error("Window screenshot capture requires the VHS Studio desktop app.");
+          const shot = await host.captureWindowPng(outputPath);
+          return {
+            kind: "window",
+            mime: "image/png",
+            width: shot.width,
+            height: shot.height,
+            ...(shot.path ? { path: shot.path } : {}),
+            ...(includeImage ? { base64: shot.base64 } : {}),
+          };
+        }
+        const { blob, width, height, mime } = await b.renderStillFrame(format);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let savedPath: string | undefined;
+        if (outputPath) {
+          const host = window.vhsDesktop;
+          if (!host) throw new Error("Saving to a local path requires the VHS Studio desktop app.");
+          const written = await host.writeLocalFile(outputPath, bytes);
+          savedPath = written.path;
+        }
+        return {
+          kind: "frame",
+          mime,
+          width,
+          height,
+          bytes: bytes.byteLength,
+          ...(savedPath ? { path: savedPath } : {}),
+          ...(includeImage ? { base64: bytesToBase64(bytes) } : {}),
+        };
+      }
+
+      if (method === "export_video") {
+        if (b.running) throw new Error("An export is already in progress.");
+        const host = window.vhsDesktop;
+        const outputPath = typeof params.outputPath === "string" && params.outputPath.trim() ? params.outputPath.trim() : "";
+        if (!outputPath) throw new Error("Provide `outputPath` for the exported video file.");
+        if (!host) throw new Error("Direct export to local file path requires the VHS Studio desktop app.");
+        const m = await loadExport();
+        const ability = m.canExport();
+        if (!ability.ok) throw new Error(ability.why);
+        const requestedLong = Number(params.size ?? S.qualityLong(b.quality));
+        const long = (EXPORT_SIZES as readonly number[]).includes(requestedLong) ? requestedLong : 1280;
+        const dim = S.exportSize(long, b.aspect);
+        const clipLen = footageLengthOf(b.footage) || 5;
+        const from = Math.max(0, Number(params.from ?? 0));
+        const defaultTo = Math.min(clipLen, from + EXPORT_MAX_SECONDS);
+        const to = Math.max(from + 0.2, Math.min(clipLen, from + EXPORT_MAX_SECONDS, Number(params.to ?? defaultTo)));
+        const wantSound = params.sound !== false;
+        const hasSourceSound = Boolean(b.footage.upload?.audio);
+        const hasAmb = b.exportAudioMix.ambience !== "off" && b.exportAudioMix.ambienceVolume > 0.001;
+        const hasMusic = Boolean(b.exportAudioMix.musicFile && b.exportAudioMix.musicVolume > 0.001);
+        const hasAnySound = hasSourceSound || hasAmb || hasMusic;
+        const resolvedMix =
+          wantSound && hasAnySound && (hasAmb || hasMusic || (hasSourceSound && b.exportAudioMix.sourceVolume < 0.995))
+            ? { ...b.exportAudioMix, includeSource: hasSourceSound }
+            : undefined;
+        const frames = Math.max(1, Math.round((to - from) * FPS_OUT));
+        const ctl = new AbortController();
+        setBridgeExport({ progress: { stage: "preparing", frame: 0, frames }, ctl });
+        await nextFrames(3);
+        try {
+          const result = await m.exportVideo(
+            {
+              footage: b.footage,
+              engine: b.engineLayers,
+              reel: b.reelLayers,
+              width: dim.width,
+              height: dim.height,
+              from,
+              to,
+              sound: wantSound && hasAnySound,
+              audioMix: resolvedMix,
+              signal: ctl.signal,
+              onProgress: (p) => setBridgeExport((prev) => (prev && prev.ctl === ctl ? { ...prev, progress: p } : prev)),
+            },
+            SIDES,
+          );
+          const bytes = new Uint8Array(await result.blob.arrayBuffer());
+          const ext = result.name.split(".").pop()?.toLowerCase() || (result.mime.includes("webm") ? "webm" : "mp4");
+          const saved = await host.saveVideoFile(outputPath, bytes, ext);
+          return {
+            path: saved.path,
+            bytes: saved.bytes,
+            width: result.width,
+            height: result.height,
+            frames: result.frames,
+            seconds: Number((result.frames / FPS_OUT).toFixed(2)),
+            sound: result.sound,
+            transcoded: Boolean(saved.transcoded),
+            note: [result.note, saved.note].filter(Boolean).join(" ") || undefined,
+          };
+        } finally {
+          setBridgeExport(null);
+        }
+      }
+
+      throw new Error(`Unknown VHS Studio bridge method: "${method}".`);
+    });
+  }, []);
+
   return (
     <div className={cls("app", phone && "is-phone", exportOpen && "is-exporting")} data-tab={tab}>
       <header className="top" data-top="">
@@ -1219,7 +1814,22 @@ const App: React.FC = () => {
           dropped={fromDrop}
           accepts={rowDragged}
           aspect={aspect}
-          exporting={exp.state.phase === "running" ? <ExportRunning state={exp.state} onCancel={exp.cancel} /> : null}
+          exporting={
+            exp.state.phase === "running" ? (
+              <ExportRunning state={exp.state} onCancel={exp.cancel} />
+            ) : bridgeExport ? (
+              <ExportRunning
+                state={{
+                  phase: "running",
+                  run: 0,
+                  job: { footage, engine: engineLayers, reel: reelLayers, width: 1280, height: 720, from: 0, to: 1, sound: false },
+                  progress: bridgeExport.progress,
+                  left: null,
+                }}
+                onCancel={() => bridgeExport.ctl.abort()}
+              />
+            ) : null
+          }
           view={view}
           onView={phone ? undefined : chooseView}
           onCropped={setCut}

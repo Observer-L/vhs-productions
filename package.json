@@ -34,6 +34,12 @@
     "check:reel": "node app/src/reel/check.mjs",
     "check:engine": "esbuild app/tools/engine-smoke.ts --bundle --format=iife --outfile=out/engine.js --log-level=error && node scripts/chrome.mjs out/engine.js 1020",
     "check:engine:calls": "esbuild app/tools/engine-smoke.ts --bundle --format=iife --define:ENGINE_READ_BACK=false --define:ENGINE_BUDGET=2000 --minify-syntax --outfile=out/engine-calls.js --log-level=error && node scripts/chrome.mjs out/engine-calls.js 2160",
+    "desktop:install": "npm --prefix desktop install",
+    "desktop": "node desktop/build-web.mjs && npm --prefix desktop run dev",
+    "desktop:pack": "node desktop/build-web.mjs && npm --prefix desktop run pack",
+    "desktop:build:mac": "node desktop/build-web.mjs && npm --prefix desktop run dist:mac",
+    "desktop:build:win": "node desktop/build-web.mjs && npm --prefix desktop run dist:win",
+    "mcp": "node desktop/mcp-server.mjs",
     "vercel": "node app/deploy.mjs"
   },
   "dependencies": {
