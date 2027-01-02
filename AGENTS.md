@@ -189,6 +189,7 @@ Its name and settings are an entry in `app/src/reel/meta.ts`; its drawing is the
 - **`docs/filters.*` are generated.** Change the filter's definition, then `npm run catalogue`.
 - **`app/src/engine/legacy.ts` is frozen.** It is the baseline the dry run compares against. Do not edit it.
 - **English, plain.** Every message a visitor can see is a full sentence that says what happened and what to do.
+- **Keep the README interface screenshot up to date.** Whenever a change updates the editor's visible UI, recapture the 16:10 Simplified Chinese hero screenshot at `docs/images/editor.jpg` (referenced by all four READMEs) and commit it alongside or right after the UI update.
 
 ## Checks
 
